@@ -1,3 +1,6 @@
+import { t } from "./lang";
+import { readPosition } from "./storage";
+import { alphaHit } from "./hit";
 import { useEffect, useState, useRef } from "react";
 import {
   getCurrentWindow,
@@ -179,7 +182,7 @@ async function desktop(near = false, demo = false) {
 }
 async function restore() {
   await resize();
-  const saved = JSON.parse(localStorage.getItem("position") || "null");
+  const saved = readPosition(localStorage);
   if (!saved) return;
   const { x, y } = saved,
     size = await win.outerSize();
@@ -334,7 +337,7 @@ export function Pet() {
         const caption = event
           ? event.source +
             " · " +
-            (event.detail || titles[states.indexOf(mood)])
+            (event.detail || t(titles[states.indexOf(mood)]))
           : "";
         await emitTo("settings", "status", {
           jobs,
@@ -459,22 +462,46 @@ export function Pet() {
     void poll();
     const timer = setInterval(poll, 1000);
     let pending = false;
-    const gaze = setInterval(async () => {
-      if (!cfg.habits.includes(3) || cfg.paused || drag || pending) return;
-      pending = true;
-      try {
-        const [mouse, pos, scale] = await Promise.all([
-          cursorPosition(),
-          win.outerPosition(),
-          win.scaleFactor(),
-        ]);
-        const dx = (mouse.x - pos.x) / scale - window.innerWidth / 2,
-          dy = (mouse.y - pos.y) / scale - window.innerHeight / 2;
-        lean(Math.hypot(dx, dy) < 280 ? Math.round(dx / 36) : 0);
-      } finally {
-        pending = false;
-      }
-    }, 160);
+    let ignored = false;
+    const gaze = setInterval(
+      async () => {
+        if (drag || pending) return;
+        if (!cfg.passthrough && ignored) {
+          ignored = false;
+          await win.setIgnoreCursorEvents(false);
+        }
+        if (
+          ((!cfg.habits.includes(3) || cfg.paused) && !cfg.passthrough) ||
+          document.hidden
+        )
+          return;
+        pending = true;
+        try {
+          const [mouse, pos, scale] = await Promise.all([
+            cursorPosition(),
+            win.outerPosition(),
+            win.scaleFactor(),
+          ]);
+          const dx = (mouse.x - pos.x) / scale - window.innerWidth / 2,
+            dy = (mouse.y - pos.y) / scale - window.innerHeight / 2;
+          if (cfg.passthrough) {
+            const ignore = !alphaHit(
+              dx + window.innerWidth / 2,
+              dy + window.innerHeight / 2,
+            );
+            if (ignore !== ignored) {
+              await win.setIgnoreCursorEvents(ignore);
+              ignored = ignore;
+            }
+          }
+          if (cfg.habits.includes(3) && !cfg.paused)
+            lean(Math.hypot(dx, dy) < 280 ? Math.round(dx / 36) : 0);
+        } finally {
+          pending = false;
+        }
+      },
+      cfg.passthrough ? 60 : 160,
+    );
     return () => {
       clearInterval(timer);
       clearInterval(gaze);
@@ -561,7 +588,7 @@ export function Pet() {
               control("library");
             }}
           >
-            打开设置
+            {t("打开设置")}
           </button>
           <button
             onClick={() => {
@@ -569,11 +596,11 @@ export function Pet() {
               control("studio");
             }}
           >
-            制作动作
+            {t("制作动作")}
           </button>
           {effects.map((effect) => (
-            <button key={effect} onClick={() => preview({ effect })}>
-              {effect}
+            <button key={t(effect)} onClick={() => preview({ effect })}>
+              {t(effect)}
             </button>
           ))}
           {config.clips.length > 0 && (
@@ -586,7 +613,7 @@ export function Pet() {
                 })
               }
             >
-              随机播放一个
+              {t("随机播放一个")}
             </button>
           )}
           {config.clips.map((clip) => (
@@ -600,7 +627,7 @@ export function Pet() {
               control("jobs");
             }}
           >
-            任务看板
+            {t("任务看板")}
           </button>
           <button
             onClick={() => {
@@ -608,7 +635,7 @@ export function Pet() {
               control("home");
             }}
           >
-            回到主屏幕
+            {t("回到主屏幕")}
           </button>
           <button
             onClick={() => {
@@ -616,9 +643,9 @@ export function Pet() {
               control("toggle");
             }}
           >
-            隐藏
+            {t("隐藏")}
           </button>
-          <button onClick={() => control("quit")}>退出</button>
+          <button onClick={() => control("quit")}>{t("退出")}</button>
         </div>
       )}
     </main>

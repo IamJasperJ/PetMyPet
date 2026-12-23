@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { Rig } from "./Rig";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { bytes, objectURL } from "./assets";
 import {
   sample,
@@ -54,7 +54,10 @@ function useSkin(id: string, time: number) {
     };
   }, [id]);
   const t = time % (frames.at(-1)?.end ?? 1);
-  return frames.find((f) => f.end > t)?.url;
+  return {
+    url: frames.find((f) => f.end > t)?.url,
+    animated: frames.length > 1,
+  };
 }
 export function useImage(id?: string) {
   const [url, set] = useState("");
@@ -202,20 +205,79 @@ export function Avatar({
   gaze?: number;
 }) {
   const [time, setTime] = useState(0),
-    src = useSkin(cfg.selected, time);
+    { url: src, animated } = useSkin(cfg.selected, time);
   const [sheet, setSheet] = useState(false);
+  const row =
+    scene.row ??
+    cfg.mapping[scene.mood] ??
+    defaults[states.indexOf(scene.mood)];
+  const still =
+    src &&
+    !sheet &&
+    !animated &&
+    !scene.clip &&
+    !scene.effect &&
+    ![1, 2, 4, 5].includes(row) &&
+    scene.mood !== "rest";
+  const simple = scene.clip?.poses.every(
+    (p) => p.asset && !p.sticker && p.curve === "直接",
+  );
+  const interval = scene.clip
+    ? simple
+      ? Math.min(
+          250,
+          Math.max(
+            16,
+            (Math.min(...scene.clip.poses.map((p) => p.duration)) * 1000) /
+              cfg.speed,
+          ),
+        )
+      : 16
+    : scene.effect
+      ? 32
+      : animated
+        ? 32
+        : scene.mood === "rest"
+          ? 250
+          : sheet
+            ? Math.max(30, 1000 / 7 / cfg.speed)
+            : scene.mood === "idle"
+              ? 125
+              : 50;
+  const clock = useRef({
+    start: scene.start,
+    elapsed: 0,
+    last: performance.now(),
+  });
   useEffect(() => {
-    setTime(0);
-    if (cfg.paused) return;
-    const tick = () =>
-      setTime(Math.max(0, ((Date.now() - scene.start) * cfg.speed) / 1000));
-    tick();
-    const id = setInterval(
-      tick,
-      scene.clip ? 16 : scene.mood === "rest" ? 250 : 50,
-    );
-    return () => clearInterval(id);
-  }, [scene.start, cfg.paused, cfg.speed, !!scene.clip, scene.mood]);
+    let timer: number;
+    const c = clock.current;
+    if (c.start !== scene.start) {
+      c.start = scene.start;
+      c.elapsed = 0;
+      setTime(0);
+    }
+    c.last = performance.now();
+    const schedule = () => {
+      clearInterval(timer);
+      if (document.hidden || cfg.paused || still) return;
+      c.last = performance.now();
+      const tick = () => {
+        const now = performance.now();
+        c.elapsed += (Math.max(0, now - c.last) * cfg.speed) / 1000;
+        c.last = now;
+        setTime(c.elapsed);
+      };
+      tick();
+      timer = window.setInterval(tick, interval);
+    };
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [scene.start, cfg.paused, cfg.speed, interval, still]);
   const p =
     pose ??
     (scene.clip
@@ -289,7 +351,12 @@ export function Avatar({
   );
   const base =
     width > 76 && /^(codex|local|model|builtin)\//.test(cfg.selected) ? (
-      <Rig key={cfg.selected} id={cfg.selected} row={p.row} paused={cfg.paused}>
+      <Rig
+        key={cfg.selected}
+        id={cfg.selected}
+        row={p.row}
+        paused={cfg.paused || document.hidden}
+      >
         {image}
       </Rig>
     ) : (

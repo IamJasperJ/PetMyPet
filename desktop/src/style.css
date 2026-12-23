@@ -435,3 +435,13 @@ header {
 .stage .layer img {
   pointer-events: none;
 }
+button:focus-visible,
+.button:focus-within,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid #31765e;
+  outline-offset: 2px;
+}
+.toast button {
+  color: #173c31;
+}

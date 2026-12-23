@@ -1,3 +1,5 @@
+import { offload } from "./zip.ts";
+import { setMany } from "idb-keyval";
 import { get, set } from "idb-keyval";
 import { unzipSync, zipSync, strToU8, strFromU8 } from "fflate";
 import { invoke } from "@tauri-apps/api/core";
@@ -143,13 +145,14 @@ export function rigPayload(entries: [string, Uint8Array][]) {
   }
   return payload;
 }
-export function unpack(data: Uint8Array) {
+export function unpack(data: Uint8Array, backup = false) {
   let total = 0,
     count = 0;
   const seen = new Set<string>();
   return unzipSync(data, {
     filter: (f) => {
       if (
+        (!backup && /\.zip$/i.test(f.name)) ||
         f.name.startsWith("/") ||
         /[\\:]/.test(f.name) ||
         f.name.split("/").includes("..") ||
@@ -157,7 +160,7 @@ export function unpack(data: Uint8Array) {
           .split("/")
           .some((p) => ["__proto__", "constructor", "prototype"].includes(p)) ||
         (!f.name.endsWith("/") &&
-          !/\.(png|webp|jpeg|jpg|gif|apng|json|wav|mp3|aiff?|atlas|skel|moc3|bin|txt)$/i.test(
+          !/\.(png|webp|jpeg|jpg|gif|apng|json|wav|mp3|aiff?|atlas|skel|moc3|bin|txt|zip)$/i.test(
             f.name,
           )) ||
         seen.has(f.name) ||
@@ -171,7 +174,18 @@ export function unpack(data: Uint8Array) {
   });
 }
 export async function loadPack(data: Uint8Array) {
-  const files = unpack(data);
+  const files =
+    typeof window === "undefined" || typeof Worker === "undefined"
+      ? unpack(data)
+      : await offload<Record<string, Uint8Array>>(true, data);
+  const pending = new Map<string, Uint8Array | boolean>();
+  async function stage(b: Uint8Array, suffix = "png") {
+    const id = (await hash(b)) + "." + suffix;
+    pending.set(id, b);
+    return id;
+  }
+  const flush = () => setMany(Array.from(pending.entries()));
+
   const sub = Object.keys(files)
     .find((f) => /^[^/]+\/pet.json$/.test(f))
     ?.split("/")[0];
@@ -196,17 +210,21 @@ export async function loadPack(data: Uint8Array) {
         header.getUint32(20) > 768
       )
         throw Error("帧校验失败");
-      await set(name!, b);
+      pending.set(name!, b);
     }
     if (c.sound) {
       if (!/^(sounds\/[^/]+|sound)\.(mp3|wav|aiff?)$/i.test(c.sound))
         throw Error("音效格式不正确");
-      c.sound = await store(read(c.sound), c.sound.split(".").at(-1));
+      c.sound = await stage(read(c.sound), c.sound.split(".").at(-1));
     }
     c.id = crypto.randomUUID();
     return c;
   }
-  if (files["action.json"]) return { action: await load(json("action.json")) };
+  if (files["action.json"]) {
+    const action = await load(json("action.json"));
+    await flush();
+    return { action };
+  }
   const info = json("pet.json");
   if (
     info.builtin !== "miso" &&
@@ -218,7 +236,7 @@ export async function loadPack(data: Uint8Array) {
     info.builtin === "miso"
       ? { id: "miso", name: "米酥" }
       : {
-          id: await store(
+          id: await stage(
             read(info.spritesheetPath),
             String(info.spritesheetPath).split(".").at(-1),
           ),
@@ -227,12 +245,6 @@ export async function loadPack(data: Uint8Array) {
   const rig = Object.entries(files)
     .filter(([p]) => p.startsWith(prefix + "rig/"))
     .map(([p, b]): [string, Uint8Array] => [p.slice(prefix.length + 4), b]);
-  if (rig.length) {
-    const id = await invoke<string>("install_rig", rigPayload(rig));
-    if (pet.id !== "miso") await set(id, await bytes(pet.id));
-    else await set(id + "-builtin", true);
-    pet.id = id;
-  }
   const r = files[prefix + "behaviors.json"] ? json("behaviors.json") : null;
   let recipe: Partial<Config> | undefined;
   if (r) {
@@ -259,7 +271,7 @@ export async function loadPack(data: Uint8Array) {
         .sort((a, b) => a.localeCompare(b, "zh", { numeric: true }))
         .slice(0, 60);
       if (names.length)
-        sequences[state] = await Promise.all(names.map((p) => store(files[p])));
+        sequences[state] = await Promise.all(names.map((p) => stage(files[p])));
     }
     recipe = {
       clips,
@@ -292,6 +304,13 @@ export async function loadPack(data: Uint8Array) {
         if (typeof prefs[k] === "boolean") recipe[k] = prefs[k];
     }
   }
+  if (rig.length) {
+    const id = await invoke<string>("install_rig", rigPayload(rig));
+    if (pet.id !== "miso") pending.set(id, pending.get(pet.id)!);
+    else pending.set(id + "-builtin", true);
+    pet.id = id;
+  }
+  await flush();
   return { pet, recipe };
 }
 export async function pack(cfg: Config, name: string, action?: Clip) {
@@ -368,5 +387,7 @@ export async function pack(cfg: Config, name: string, action?: Clip) {
     Object.values(out).reduce((n, b) => n + b.length, 0) > 268435456
   )
     throw Error("超出 ZIP 大小限制");
-  return zipSync(out, { level: 1 });
+  return typeof Worker === "undefined"
+    ? zipSync(out, { level: 1 })
+    : offload<Uint8Array>(false, out);
 }

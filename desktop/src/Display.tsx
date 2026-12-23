@@ -1,3 +1,4 @@
+import { t } from "./lang";
 import { useState } from "react";
 import { type Config, type Visibility } from "./core";
 export function Display({
@@ -32,7 +33,7 @@ export function Display({
   return (
     <>
       <section className="card">
-        <h3>桌宠显示</h3>
+        <h3>{t("桌宠显示")}</h3>
         <div className="line">
           <label>
             <input
@@ -40,7 +41,7 @@ export function Display({
               checked={cfg.top}
               onChange={(e) => update({ top: e.target.checked })}
             />
-            始终置顶
+            {t("始终置顶")}
           </label>
           {mac && (
             <label>
@@ -49,7 +50,7 @@ export function Display({
                 checked={cfg.spaces}
                 onChange={(e) => update({ spaces: e.target.checked })}
               />
-              所有桌面空间
+              {t("所有桌面空间")}
             </label>
           )}
           <label>
@@ -58,16 +59,16 @@ export function Display({
               checked={!cfg.focus}
               onChange={(e) => update({ focus: !e.target.checked })}
             />
-            全屏应用中显示
+            {t("全屏应用中显示")}
           </label>
         </div>
         {(!cfg.top || (mac && !cfg.spaces)) && (
           <p>
-            要让桌宠覆盖其他应用的全屏窗口，请同时开启置顶
+            {t("要让桌宠覆盖其他应用的全屏窗口，请同时开启置顶")}
             {mac ? "和所有桌面空间" : ""}。
           </p>
         )}
-        <h3>自动隐藏</h3>
+        <h3>{t("自动隐藏")}</h3>
         <div className="line">
           {(
             [
@@ -87,13 +88,15 @@ export function Display({
           ))}
         </div>
         <small>
-          按前台应用名称判断，不读取播放或通话内容。未识别的应用可单独添加。
+          {t(
+            "按前台应用名称判断，不读取播放或通话内容。未识别的应用可单独添加。",
+          )}
         </small>
       </section>
       <section className="card">
-        <h3>应用例外</h3>
+        <h3>{t("应用例外")}</h3>
         <p>
-          例外优先于自动隐藏。
+          {t("例外优先于自动隐藏。")}
           {mac
             ? "填写应用显示名，例如 Visual Studio Code、Cursor、ChatGPT。"
             : "填写进程名，例如 Code.exe、Cursor.exe。"}
@@ -101,7 +104,7 @@ export function Display({
         <div className="line">
           <input
             className="grow"
-            placeholder="应用名称"
+            placeholder={t("应用名称")}
             value={name}
             onChange={(e) => edit(e.target.value)}
             onKeyDown={(e) => {
@@ -114,18 +117,18 @@ export function Display({
           >
             {Object.entries(choices).map(([k, v]) => (
               <option key={k} value={k}>
-                {v}
+                {t(v)}
               </option>
             ))}
           </select>
           <button className="primary" onClick={add} disabled={!name.trim()}>
-            添加 / 更新
+            {t("添加 / 更新")}
           </button>
         </div>
         {cfg.appRules.map((rule) => (
           <div className="line" key={rule.name}>
             <strong className="grow">{rule.name}</strong>
-            {choices[rule.mode]}
+            {t(choices[rule.mode])}
             <button
               onClick={() =>
                 update({
@@ -133,7 +136,7 @@ export function Display({
                 })
               }
             >
-              跟随全局
+              {t("跟随全局")}
             </button>
           </div>
         ))}

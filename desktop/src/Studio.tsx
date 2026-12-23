@@ -1,3 +1,4 @@
+import { t } from "./lang";
 import { templates, template } from "./templates";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -43,7 +44,7 @@ export function Slider({
 }) {
   return (
     <label className="slider">
-      {name}
+      {t(name)}
       <input
         type="range"
         value={value}
@@ -95,7 +96,7 @@ function Sketch({
     <div className="shade">
       <section className="card sketch">
         <div className="line">
-          <h2 className="grow">逐帧画板</h2>
+          <h2 className="grow">{t("逐帧画板")}</h2>
           <label>
             <input
               type="checkbox"
@@ -103,7 +104,7 @@ function Sketch({
               disabled={!ghost}
               onChange={(e) => showReference(e.target.checked)}
             />
-            上一帧参考
+            {t("上一帧参考")}
           </label>
         </div>
         <div className="line">
@@ -143,7 +144,7 @@ function Sketch({
             className={erase ? "active" : ""}
             onClick={() => eraser(!erase)}
           >
-            橡皮
+            {t("橡皮")}
           </button>
           <button
             onClick={() => {
@@ -151,7 +152,7 @@ function Sketch({
               if (data) ref.current!.getContext("2d")!.putImageData(data, 0, 0);
             }}
           >
-            撤销
+            {t("撤销")}
           </button>
           <button
             onClick={() => {
@@ -160,7 +161,7 @@ function Sketch({
               context.clearRect(0, 0, 384, 416);
             }}
           >
-            清空
+            {t("清空")}
           </button>
         </div>
         <div className="board">
@@ -196,10 +197,10 @@ function Sketch({
           />
         </div>
         <div className="line">
-          <button onClick={cancel}>取消</button>
-          <button onClick={() => save(false)}>替换当前帧</button>
+          <button onClick={cancel}>{t("取消")}</button>
+          <button onClick={() => save(false)}>{t("替换当前帧")}</button>
           <button className="primary" onClick={() => save(true)}>
-            插入下一帧
+            {t("插入下一帧")}
           </button>
         </div>
       </section>
@@ -210,7 +211,7 @@ function Thumb({ pose, index }: { pose: Pose; index: number }) {
   const img = useImage(pose.asset);
   return (
     <>
-      {img ? <img src={img} /> : <strong>{rows[pose.row]}</strong>}
+      {img ? <img src={img} /> : <strong>{t(rows[pose.row])}</strong>}
       <small>
         {index + 1} · {+pose.duration.toFixed(2)}s
       </small>
@@ -301,13 +302,15 @@ export function Studio({
   });
   const imageInput = (append: boolean, replace = false, directory = false) => (
     <label className="button">
-      {directory
-        ? "帧目录"
-        : replace
-          ? "替换帧"
-          : append
-            ? "插入素材"
-            : "导入新动作"}
+      {t(
+        directory
+          ? "帧目录"
+          : replace
+            ? "替换帧"
+            : append
+              ? "插入素材"
+              : "导入新动作",
+      )}
       <input
         hidden
         type="file"
@@ -359,13 +362,13 @@ export function Studio({
           }}
         >
           <option disabled value="">
-            动作库
+            {t("动作库")}
           </option>
-          <option value="new">＋ 新建</option>
-          <optgroup label="趣味模板">
+          <option value="new">{t("＋ 新建")}</option>
+          <optgroup label={t("趣味模板")}>
             {templates.map((name, i) => (
-              <option key={name} value={"template:" + i}>
-                {name}
+              <option key={t(name)} value={"template:" + i}>
+                {t(name)}
               </option>
             ))}
           </optgroup>
@@ -385,15 +388,17 @@ export function Studio({
           onChange={(e) => change({ mode: e.target.value })}
         >
           {["一次", "循环", "随机"].map((x) => (
-            <option key={x}>{x}</option>
+            <option value={x} key={x}>
+              {t(x)}
+            </option>
           ))}
         </select>
         <button onClick={show}>
           <Play />
-          预览
+          {t("预览")}
         </button>
         <button className="primary" disabled={!draft.name} onClick={submit}>
-          保存动作
+          {t("保存动作")}
         </button>
       </div>
       <div className="line tools">
@@ -402,7 +407,7 @@ export function Studio({
         {imageInput(false, true)}
         {imageInput(false, false, true)}
         <label>
-          图集{" "}
+          {t("图集")}{" "}
           <input
             type="number"
             value={cols}
@@ -426,7 +431,7 @@ export function Studio({
         </label>
         <button onClick={() => pad(true)}>
           <Brush />
-          画一帧
+          {t("画一帧")}
         </button>
       </div>
       <section className="card line">
@@ -461,7 +466,7 @@ export function Studio({
             >
               {rows.map((v, j) => (
                 <option key={v} value={j}>
-                  {v}
+                  {t(v)}
                 </option>
               ))}
             </select>
@@ -470,7 +475,9 @@ export function Studio({
               onChange={(e) => pose({ curve: e.target.value })}
             >
               {["直接", "平滑", "弹跳", "匀速"].map((x) => (
-                <option key={x}>{x}</option>
+                <option value={x} key={x}>
+                  {t(x)}
+                </option>
               ))}
             </select>
             <label>
@@ -479,7 +486,7 @@ export function Studio({
                 checked={!!p.mirror}
                 onChange={(e) => pose({ mirror: e.target.checked })}
               />
-              镜像
+              {t("镜像")}
             </label>
             <label>
               <input
@@ -488,7 +495,7 @@ export function Studio({
                 checked={!!p.sticker}
                 onChange={(e) => pose({ sticker: e.target.checked })}
               />
-              贴纸
+              {t("贴纸")}
             </label>
           </div>
           <div className="pair">
@@ -504,7 +511,7 @@ export function Studio({
             ).map(([name, k, min, max, step]) => (
               <Slider
                 key={k}
-                name={name}
+                name={t(name)}
                 min={min}
                 max={max}
                 step={step}
@@ -517,9 +524,11 @@ export function Studio({
       </section>
       <div className="line">
         <b className="grow">
-          第 {i + 1} / {draft.poses.length} 帧 · {duration(draft).toFixed(2)} 秒
+          {t("第")} {i + 1} / {draft.poses.length} 帧 ·{" "}
+          {duration(draft).toFixed(2)} 秒
         </b>
         <button
+          aria-label="Undo"
           disabled={!history.length}
           onClick={() => {
             forward([...future, draft]);
@@ -531,6 +540,7 @@ export function Studio({
           <Undo />
         </button>
         <button
+          aria-label="Redo"
           disabled={!future.length}
           onClick={() => {
             record([...history, draft]);
@@ -541,19 +551,28 @@ export function Studio({
         >
           <Redo />
         </button>
-        <button disabled={!i} onClick={() => move(-1)}>
+        <button aria-label="Move left" disabled={!i} onClick={() => move(-1)}>
           <ArrowLeft />
         </button>
-        <button disabled={i === draft.poses.length - 1} onClick={() => move(1)}>
+        <button
+          aria-label="Move right"
+          disabled={i === draft.poses.length - 1}
+          onClick={() => move(1)}
+        >
           <ArrowRight />
         </button>
-        <button title="复制帧" onClick={() => insert([p])}>
+        <button
+          aria-label="Duplicate"
+          title={t("复制帧")}
+          onClick={() => insert([p])}
+        >
           <Copy />
         </button>
-        <button onClick={() => insert([frame()])}>
+        <button aria-label="Insert" onClick={() => insert([frame()])}>
           <Plus />
         </button>
         <button
+          aria-label="Delete frame"
           disabled={draft.poses.length === 1}
           onClick={() =>
             change(
@@ -583,7 +602,7 @@ export function Studio({
         <button
           onClick={() => change({ poses: draft.poses.slice().reverse() })}
         >
-          倒放
+          {t("倒放")}
         </button>
         <button
           onClick={() =>
@@ -593,7 +612,7 @@ export function Studio({
             })
           }
         >
-          往返
+          {t("往返")}
         </button>
         <button
           onClick={() =>
@@ -602,7 +621,7 @@ export function Studio({
             })
           }
         >
-          统一时长
+          {t("统一时长")}
         </button>
         <button
           onClick={() =>
@@ -611,11 +630,13 @@ export function Studio({
             })
           }
         >
-          切换全组贴纸
+          {t("切换全组贴纸")}
         </button>
-        <button onClick={() => pose({ asset: undefined })}>去掉图层</button>
+        <button onClick={() => pose({ asset: undefined })}>
+          {t("去掉图层")}
+        </button>
       </div>
-      <h3>触发条件</h3>
+      <h3>{t("触发条件")}</h3>
       <div className="line">
         {states.map((s, j) => (
           <button
@@ -629,14 +650,14 @@ export function Studio({
               })
             }
           >
-            {titles[j]}
+            {t(titles[j])}
           </button>
         ))}
         <button
           className={draft.triggers.length ? "" : "active"}
           onClick={() => change({ triggers: [] })}
         >
-          仅手动
+          {t("仅手动")}
         </button>
       </div>
       <div className="line">
@@ -657,17 +678,17 @@ export function Studio({
             </button>
           ),
         )}
-        <small>留空匹配全部</small>
+        <small>{t("留空匹配全部")}</small>
       </div>
       <div className="line">
         <input
           className="grow"
-          placeholder="气泡文字"
+          placeholder={t("气泡文字")}
           value={draft.text}
           onChange={(e) => change({ text: e.target.value })}
         />
         <label className="button">
-          音效
+          {t("音效")}
           <input
             hidden
             type="file"
@@ -687,25 +708,25 @@ export function Studio({
           />
         </label>
         {draft.sound && (
-          <button onClick={() => change({ sound: "" })}>移除音效</button>
+          <button onClick={() => change({ sound: "" })}>{t("移除音效")}</button>
         )}
       </div>
       <div className="line">
-        <button onClick={importZip}>导入 ZIP</button>
-        <button onClick={() => exportZip(draft)}>导出动作</button>
+        <button onClick={importZip}>{t("导入 ZIP")}</button>
+        <button onClick={() => exportZip(draft)}>{t("导出动作")}</button>
         <button
           onClick={() =>
             change({ id: crypto.randomUUID(), name: draft.name + " 副本" })
           }
         >
-          另存副本
+          {t("另存副本")}
         </button>
         <button
           onClick={() =>
             update({ clips: cfg.clips.filter((c) => c.id !== draft.id) })
           }
         >
-          从库中移除
+          {t("从库中移除")}
         </button>
       </div>
       {draw && (

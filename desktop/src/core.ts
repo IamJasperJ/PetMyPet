@@ -176,6 +176,7 @@ export function sample(c: Clip, time: number, seed = 1) {
   return prev;
 }
 export type Config = {
+  passthrough: boolean;
   top: boolean;
   spaces: boolean;
   games: boolean;
@@ -199,6 +200,7 @@ export type Config = {
   pets: { id: string; name: string }[];
 };
 export const initial: Config = {
+  passthrough: false,
   top: true,
   spaces: true,
   games: false,

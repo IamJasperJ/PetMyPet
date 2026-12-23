@@ -71,6 +71,10 @@ jobs:
             if (!$p.WaitForExit(40000) -or $p.ExitCode -ne 0) { throw "Startup failed $params" }
           }
           if (!(Test-Path "$env:PETMYPET_HOME/Events/*.json") -or !(Test-Path 'build/settings.txt') -or !(Test-Path 'build/pet.txt')) { throw 'Missing smoke evidence' }
+          $env:PET_PAGE = '8'
+          $p = Start-Process $bin -ArgumentList '--smoke' -WorkingDirectory $PWD.Path -PassThru
+          if (!$p.WaitForExit(40000) -or $p.ExitCode -ne 0) { throw 'Backup smoke timed out' }
+          if ((Get-Content build/settings.txt -Raw | ConvertFrom-Json).diagnostic -ne 'backup-ok') { throw 'Worker round trip failed' }
       - name: Prepare artifacts
         run: |
           mkdir -p artifacts

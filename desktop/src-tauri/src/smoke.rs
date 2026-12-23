@@ -8,7 +8,7 @@ pub fn options() -> serde_json::Value {
         return serde_json::Value::Null;
     }
     let pages = [
-        "library", "library", "connect", "studio", "habits", "jobs", "packs", "display",
+        "library", "library", "connect", "studio", "habits", "jobs", "packs", "display", "data",
     ];
     let index = std::env::var("PET_PAGE")
         .ok()

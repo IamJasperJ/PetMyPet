@@ -1,3 +1,4 @@
+import { t as tr } from "./lang";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 type Entry = {
@@ -62,8 +63,8 @@ export function Connections() {
   return (
     <>
       <div className="line">
-        <b className="grow">本地编辑器</b>
-        <button onClick={refresh}>重新检测</button>
+        <b className="grow">{tr("本地编辑器")}</b>
+        <button onClick={refresh}>{tr("重新检测")}</button>
       </div>
       {error && <p>{error}</p>}
       {tools.map((t) => {
@@ -77,11 +78,11 @@ export function Connections() {
             <div className="line">
               <b className="grow">{t.name}</b>
               <strong style={{ color: t.online ? "#167254" : "#9a5712" }}>
-                {status(t)}
+                {tr(status(t))}
               </strong>
             </div>
             <small>
-              {t.running ? "窗口已启动" : "未检测到运行窗口"} ·{" "}
+              {tr(t.running ? "窗口已启动" : "未检测到运行窗口")} ·{" "}
               {t.registered ? "注册版本 " + t.registered : "默认配置未注册"} ·{" "}
               {age === null ? "尚未收到心跳" : "最近心跳 " + age + " 秒前"}
             </small>
@@ -92,14 +93,14 @@ export function Connections() {
                   disabled={!managed || !!pending}
                   onClick={() => act(t.name, "install")}
                 >
-                  {t.state === "old" ? "升级" : "接入"}
+                  {tr(t.state === "old" ? "升级" : "接入")}
                 </button>
               )}
               <button
                 disabled={!!pending || t.state !== "current"}
                 onClick={() => act(t.name, "test")}
               >
-                测试连接
+                {tr("测试连接")}
               </button>
               <button
                 disabled={
@@ -109,7 +110,7 @@ export function Connections() {
                 }
                 onClick={() => act(t.name, "repair")}
               >
-                修复
+                {tr("修复")}
               </button>
               <button
                 disabled={
@@ -119,7 +120,7 @@ export function Connections() {
                 }
                 onClick={() => act(t.name, "disconnect")}
               >
-                断开
+                {tr("断开")}
               </button>
             </div>
             {!t.online && fresh && (

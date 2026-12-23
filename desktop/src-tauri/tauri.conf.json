@@ -40,7 +40,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src petrig: http://petrig.localhost https://petrig.localhost"
+      "csp": "default-src 'self'; worker-src 'self' blob:; connect-src 'self' https://api.github.com ipc: http://ipc.localhost; img-src 'self' data: blob:; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src petrig: http://petrig.localhost https://petrig.localhost"
     }
   },
   "bundle": {

@@ -1,3 +1,9 @@
+import { checkUpdates } from "./updates";
+import { t } from "./lang";
+import { backup, restoreBackup } from "./backup";
+import { DataPanel } from "./Data";
+import { cancelZip } from "./zip";
+import { drafts, remember, recover } from "./storage";
 import { Connections } from "./Connections";
 import { Display } from "./Display";
 import { useEffect, useState, useRef } from "react";
@@ -5,6 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, emitTo } from "@tauri-apps/api/event";
 import {
   PawPrint,
+  Database,
   Monitor,
   Clapperboard,
   Smile,
@@ -50,12 +57,17 @@ const tabs = [
   ["jobs", "任务看板", Activity],
   ["connect", "联动", Plug],
   ["packs", "资源包", PackageOpen],
+  ["data", "数据与偏好", Database],
 ] as const;
 const start = Date.now();
 export function Settings() {
-  const [page, go] = useState("library"),
+  const [page, go] = useState(() =>
+      location.hash === "#data" ? "data" : "library",
+    ),
     [cfg, set] = useState(load),
-    [draft, setDraft] = useState(() => clip("开心一下"));
+    [draft, setDraft] = useState(
+      () => (!smoke && drafts()[0]) || clip("开心一下"),
+    );
   const [lib, library] = useState<Library>({
     pets: [],
     root: "",
@@ -72,6 +84,37 @@ export function Settings() {
     [recipe, apply] = useState<Partial<Config>>();
   const input = useRef<HTMLInputElement>(null);
   const [epoch, reload] = useState(0);
+  const latest = useRef(draft),
+    dirty = useRef(false);
+  function flush() {
+    if (smoke || !dirty.current) return;
+    try {
+      remember(latest.current);
+      dirty.current = false;
+    } catch {
+      note("无法自动保存草稿，请导出动作");
+    }
+  }
+  function edit(c: Clip) {
+    if (c.id !== latest.current.id) flush();
+    dirty.current = true;
+    latest.current = c;
+    setDraft(c);
+  }
+  useEffect(() => {
+    const timer = setTimeout(flush, 350);
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", flush);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", flush);
+    };
+  }, [draft]);
+  useEffect(() => {
+    if (!smoke && recover(localStorage).backup)
+      note("配置异常，已载入上一版或默认配置");
+  }, []);
   const refresh = () =>
     invoke<Library>("skins").then((l) => {
       library(l);
@@ -90,12 +133,30 @@ export function Settings() {
           setDraft(c);
           void play({ clip: c });
         });
+      if (smoke.page === "data") {
+        void backup(cfg, [])
+          .then(restoreBackup)
+          .then(({ config }) => {
+            document.body.dataset.diagnostic =
+              config.size === cfg.size ? "backup-ok" : "failed";
+          })
+          .catch((e) => (document.body.dataset.diagnostic = String(e)));
+      }
       setTimeout(snapshot, 3000);
     }
+    if (
+      !smoke &&
+      localStorage.getItem("autoCheck") === "yes" &&
+      Date.now() - Number(localStorage.getItem("checked") || 0) > 86400000
+    )
+      void checkUpdates().then(note);
     refresh().catch((e) => note(String(e)));
     const subs = [
       listen<string>("notice", (e) => note(e.payload)),
-      listen<string>("page", (e) => go(smoke?.page ?? e.payload)),
+      listen<string>("page", (e) => {
+        flush();
+        go(smoke?.page ?? e.payload);
+      }),
       listen<Status>("status", (e) => report(e.payload)),
     ];
     return () => subs.forEach((p) => p.then((f) => f()));
@@ -108,7 +169,12 @@ export function Settings() {
   }, [msg]);
   function update(changes: Partial<Config>) {
     const next = { ...cfg, ...changes };
-    save(next).catch((e) => note(String(e)));
+    try {
+      save(next).catch((e) => note(String(e)));
+    } catch (e) {
+      note(String(e));
+      throw e;
+    }
     set(next);
   }
   async function run(fn: () => Promise<void>) {
@@ -116,7 +182,7 @@ export function Settings() {
     note("");
     try {
       await fn();
-      note("操作完成");
+      note(t("操作完成"));
     } catch (e) {
       note(String(e));
     } finally {
@@ -139,10 +205,22 @@ export function Settings() {
       const data = await pack(cfg, selected?.name || "我的伙伴", action);
       if (!(await invoke("save_zip", data))) throw Error("取消导出");
     });
+  useEffect(() => {
+    const handle = (e: KeyboardEvent) => {
+      if (busy) return;
+      if (e.altKey && /^Digit[1-8]$/.test(e.code)) {
+        e.preventDefault();
+        flush();
+        go(tabs[Number(e.code.slice(-1)) - 1][0]);
+      }
+    };
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, [busy]);
   const intro = tabs.find((t) => t[0] === page);
   return (
     <main className="shell">
-      <aside>
+      <aside inert={busy}>
         <h1>
           <PawPrint /> PetMyPet
         </h1>
@@ -154,25 +232,32 @@ export function Settings() {
             scene={{ mood: status.mood, start }}
           />
         </div>
-        <strong>{selected?.name || "正在载入"}</strong>
-        <small className="status">{status.caption || "陪你写代码"}</small>
+        <strong>
+          {selected?.id === "miso"
+            ? t("米酥 · 橘猫")
+            : selected?.name || t("正在载入")}
+        </strong>
+        <small className="status">{status.caption || t("陪你写代码")}</small>
         <nav>
           {tabs.map(([id, name, Icon]) => (
             <button
               className={id === page ? "active" : ""}
               key={id}
-              onClick={() => go(id)}
+              onClick={() => {
+                flush();
+                go(id);
+              }}
             >
               <Icon />
-              {name}
+              {t(name)}
             </button>
           ))}
         </nav>
-        <small className="version">DESKTOP　/　0.5.1</small>
+        <small className="version">DESKTOP　/　0.6.0</small>
       </aside>
-      <article key={page}>
+      <article tabIndex={0} inert={busy} key={page}>
         <header>
-          <h2>{intro?.[1]}</h2>
+          <h2>{t(intro?.[1] ?? "")}</h2>
           <button
             onClick={() =>
               void play({
@@ -185,23 +270,25 @@ export function Settings() {
               })
             }
           >
-            摸摸它
+            {t("摸摸它")}
           </button>
           <button onClick={() => update({ muted: !cfg.muted })}>
             {cfg.muted ? <VolumeX /> : <Volume2 />}
-            {cfg.muted ? "已静音" : "音效"}
+            {t(cfg.muted ? "已静音" : "音效")}
           </button>
         </header>
         {page === "library" && (
           <>
             <div className="line">
-              <b className="grow">我的伙伴 · {pets.length}</b>
+              <b className="grow">
+                {t("我的伙伴 ·")} {pets.length}
+              </b>
               <button
                 onClick={() =>
                   run(() => invoke("open_folder", { kind: "Pets" }))
                 }
               >
-                打开形象目录
+                {t("打开形象目录")}
               </button>
               <button
                 onClick={() => {
@@ -209,11 +296,11 @@ export function Settings() {
                   void emitTo("pet", "reload", {});
                 }}
               >
-                刷新
+                {t("刷新")}
               </button>
               <label className="button primary">
                 <Plus />
-                导入图片
+                {t("导入图片")}
                 <input
                   hidden
                   type="file"
@@ -277,7 +364,7 @@ export function Settings() {
                     checked={cfg.bubble}
                     onChange={(e) => update({ bubble: e.target.checked })}
                   />
-                  状态气泡
+                  {t("状态气泡")}
                 </label>
                 <label>
                   <input
@@ -285,23 +372,23 @@ export function Settings() {
                     checked={cfg.paused}
                     onChange={(e) => update({ paused: e.target.checked })}
                   />
-                  暂停动画
+                  {t("暂停动画")}
                 </label>
               </div>
             </section>
-            <h3>点播动作</h3>
+            <h3>{t("点播动作")}</h3>
             <div className="line">
               {effects.map((effect) => (
-                <button key={effect} onClick={() => play({ effect })}>
+                <button key={t(effect)} onClick={() => play({ effect })}>
                   <Play />
-                  {effect}
+                  {t(effect)}
                 </button>
               ))}
             </div>
-            <h3>状态与基础动作</h3>
+            <h3>{t("状态与基础动作")}</h3>
             {states.map((m, i) => (
               <div className="line entry" key={m}>
-                <span className="grow">{titles[i]}</span>
+                <span className="grow">{t(titles[i])}</span>
                 <select
                   value={cfg.mapping[m] ?? defaults[i]}
                   onChange={(e) =>
@@ -312,7 +399,7 @@ export function Settings() {
                 >
                   {rows.map((r, j) => (
                     <option value={j} key={r}>
-                      {r}
+                      {t(r)}
                     </option>
                   ))}
                 </select>
@@ -359,7 +446,7 @@ export function Settings() {
           <Studio
             cfg={cfg}
             draft={draft}
-            setDraft={setDraft}
+            setDraft={edit}
             update={update}
             run={run}
             exportZip={exportZip}
@@ -368,7 +455,7 @@ export function Settings() {
         )}
         {page === "habits" && (
           <>
-            <p>勾选后立即生效。散步、探头和玩耍会在空闲时随机触发。</p>
+            <p>{t("勾选后立即生效。散步、探头和玩耍会在空闲时随机触发。")}</p>
             {[
               "沿屏幕底边散步",
               "打盹时移到底边",
@@ -383,10 +470,10 @@ export function Settings() {
               (h, i) =>
                 h && (
                   <div key={h} className="line entry">
-                    <span className="grow">{h}</span>
+                    <span className="grow">{t(h)}</span>
                     {[0, 1, 2, 6, 7, 8].includes(i) && (
                       <button onClick={() => emitTo("pet", "habit", i)}>
-                        试试
+                        {t("试试")}
                       </button>
                     )}
                     <input
@@ -419,7 +506,7 @@ export function Settings() {
                   })
                 }
               >
-                监听 Git 仓库
+                {t("监听 Git 仓库")}
               </button>
               {status.repo && (
                 <button
@@ -429,7 +516,7 @@ export function Settings() {
                     })
                   }
                 >
-                  停止
+                  {t("停止")}
                 </button>
               )}
             </div>
@@ -441,7 +528,7 @@ export function Settings() {
                   checked={cfg.focus}
                   onChange={(e) => update({ focus: e.target.checked })}
                 />
-                全屏隐藏
+                {t("全屏隐藏")}
               </label>
               <label>
                 <input
@@ -449,7 +536,7 @@ export function Settings() {
                   checked={cfg.meetings}
                   onChange={(e) => update({ meetings: e.target.checked })}
                 />
-                会议应用前台隐藏
+                {t("会议应用前台隐藏")}
               </label>
               <label>
                 <input
@@ -457,12 +544,12 @@ export function Settings() {
                   checked={cfg.alerts}
                   onChange={(e) => update({ alerts: e.target.checked })}
                 />
-                强制显示重要气泡
+                {t("强制显示重要气泡")}
               </label>
             </section>
             {status.jobs.length === 0 && (
               <section className="card">
-                等待本地任务。可在「联动」查看当前监听位置。
+                {t("等待本地任务。可在「联动」查看当前监听位置。")}
               </section>
             )}
             {status.jobs.map((j) => (
@@ -500,7 +587,7 @@ export function Settings() {
                       )
                     }
                   >
-                    返回
+                    {t("返回")}
                   </button>
                 )}
               </section>
@@ -516,44 +603,64 @@ export function Settings() {
                   checked={cfg.listen}
                   onChange={(e) => update({ listen: e.target.checked })}
                 />
-                自动跟随 Codex 本地会话
+                {t("自动跟随 Codex 本地会话")}
               </label>
               <p>{lib.codex}</p>
-              <small>仅在本机解析最近更新的会话。关闭后仍可使用形象。</small>
+              <small>
+                {t("仅在本机解析最近更新的会话。关闭后仍可使用形象。")}
+              </small>
             </section>
             <Connections />
             <p>
               VS Code、Cursor 通过本机 CLI 注册内置 VSIX。Claude Code
               将备份并修改现有 settings.json，请新开会话。移动应用前先断开。
             </p>
-            <h3>本机事件目录</h3>
+            <h3>{t("本机事件目录")}</h3>
             <p>{lib.root}/Events</p>
-            <h3>命令行入口</h3>
+            <h3>{t("命令行入口")}</h3>
             <p>{lib.exe}</p>
           </>
+        )}
+        {page === "data" && (
+          <DataPanel
+            cfg={cfg}
+            draft={draft}
+            edit={(c) => {
+              edit(c);
+              go("studio");
+            }}
+            update={update}
+            run={run}
+          />
         )}
         {page === "packs" && (
           <>
             <section className="card">
-              <h3>带上你的伙伴</h3>
+              <h3>{t("带上你的伙伴")}</h3>
               <p>
-                导入独立动作或完整角色。独立动作会载入工坊，保存后才能自动触发。
+                {t(
+                  "导入独立动作或完整角色。独立动作会载入工坊，保存后才能自动触发。",
+                )}
               </p>
               <div className="line">
                 <button
                   className="primary"
                   onClick={() => input.current?.click()}
                 >
-                  导入 ZIP
+                  {t("导入 ZIP")}
                 </button>
-                <button onClick={() => exportZip()}>导出当前形象和动作</button>
+                <button onClick={() => exportZip()}>
+                  {t("导出当前形象和动作")}
+                </button>
               </div>
             </section>
             {recipe && (
               <section className="card">
-                <h3>应用刚导入的配套设置？</h3>
+                <h3>{t("应用刚导入的配套设置？")}</h3>
                 <p>
-                  会替换动作库、帧关联、映射和习惯，并应用包内的显示及提醒偏好。建议先导出备份。
+                  {t(
+                    "会替换动作库、帧关联、映射和习惯，并应用包内的显示及提醒偏好。建议先导出备份。",
+                  )}
                 </p>
                 <button
                   onClick={() => {
@@ -562,13 +669,15 @@ export function Settings() {
                     note("已应用");
                   }}
                 >
-                  确认替换
+                  {t("确认替换")}
                 </button>{" "}
-                <button onClick={() => apply(undefined)}>仅保留形象</button>
+                <button onClick={() => apply(undefined)}>
+                  {t("仅保留形象")}
+                </button>
               </section>
             )}
             <section className="card">
-              <h3>Live2D / Spine · 实验功能</h3>
+              <h3>{t("Live2D / Spine · 实验功能")}</h3>
               <p>
                 模型随形象包的 rig 目录导入。请仅将来自可信来源的运行库放入
                 Runtimes，再到形象页刷新。缺少运行库时显示预览图。
@@ -578,23 +687,25 @@ export function Settings() {
                   run(() => invoke("open_folder", { kind: "Runtimes" }))
                 }
               >
-                打开运行库目录
+                {t("打开运行库目录")}
               </button>
             </section>
-            <h3>我的动作 · {cfg.clips.length}</h3>
+            <h3>
+              {t("我的动作 ·")} {cfg.clips.length}
+            </h3>
             {cfg.clips.map((c) => (
               <div className="line entry" key={c.id}>
                 <b className="grow">{c.name}</b>
-                <button onClick={() => play({ clip: c })}>播放</button>
+                <button onClick={() => play({ clip: c })}>{t("播放")}</button>
                 <button
                   onClick={() => {
-                    setDraft(c);
+                    edit(c);
                     go("studio");
                   }}
                 >
-                  编辑
+                  {t("编辑")}
                 </button>
-                <button onClick={() => exportZip(c)}>导出</button>
+                <button onClick={() => exportZip(c)}>{t("导出")}</button>
               </div>
             ))}
           </>
@@ -615,7 +726,7 @@ export function Settings() {
                 new Uint8Array(await file.arrayBuffer()),
               );
               if (r.action) {
-                setDraft(r.action);
+                edit(r.action);
                 go("studio");
                 void play({ clip: r.action });
               } else if (r.pet) {
@@ -626,7 +737,18 @@ export function Settings() {
             });
         }}
       />
-      {(busy || msg) && <div className="toast">{busy ? "处理中…" : msg}</div>}
+      {(busy || msg) && (
+        <div className="toast" role="status">
+          {busy ? (
+            <>
+              {t("处理中…")} <progress aria-label="Processing" />{" "}
+              <button onClick={cancelZip}>{t("取消压缩 / 解压")}</button>
+            </>
+          ) : (
+            msg
+          )}
+        </div>
+      )}
     </main>
   );
 }

@@ -396,6 +396,27 @@ impl Monitor {
 mod tests {
     use super::*;
     #[test]
+    fn discover_new_session_and_ignore_duplicates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let dir = root.join("2020/03/09");
+        fs::create_dir_all(&dir).unwrap();
+        let mut m = Monitor::default();
+        assert!(m.sessions(&root).is_empty());
+        let path = dir.join("new.jsonl");
+        fs::write(&path,format!("{}\n",json!({"type":"event_msg","timestamp":Local::now().to_rfc3339(),"payload":{"type":"task_started"}}))).unwrap();
+        let mut got = vec![];
+        for _ in 0..80 {
+            got = m.sessions(&root);
+            if !got.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert_eq!(got.len(), 1);
+        assert!(m.sessions(&root).is_empty());
+    }
+    #[test]
     fn resumes_old_sessions_without_replaying() {
         let root = std::env::temp_dir().join(Uuid::new_v4().to_string());
         let dir = root.join("2001/01/01");

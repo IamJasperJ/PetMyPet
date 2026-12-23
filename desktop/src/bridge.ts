@@ -1,3 +1,4 @@
+import { commit, recover } from "./storage";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import { initial, type Config, type Job, type Clip, type Mood } from "./core";
@@ -6,10 +7,10 @@ export const load = (): Config => ({
   ...initial,
   ...(smoke
     ? { selected: smoke.skin || "miso", listen: false }
-    : JSON.parse(localStorage.getItem("config") || "{}")),
+    : recover(localStorage).cfg),
 });
 export function save(c: Config) {
-  localStorage.setItem("config", JSON.stringify(c));
+  if (!smoke) commit(localStorage, c);
   return emitTo("pet", "config", c);
 }
 export type Preview = {

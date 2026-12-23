@@ -1,6 +1,10 @@
-# PetMyPet Desktop 0.5.1
+# PetMyPet Desktop 0.6.0
 
 Windows 与 macOS 的透明桌宠、编程任务看板和逐帧动作工坊。主应用在 [desktop](desktop/)，使用 Tauri 2、Rust、React 和 TypeScript。无需 API Key。
+
+[![Desktop CI](https://github.com/IamJasperJ/PetMyPet/actions/workflows/desktop.yml/badge.svg)](https://github.com/IamJasperJ/PetMyPet/actions/workflows/desktop.yml)　[MIT](LICENSE)　[English](#english)
+
+![内置角色米酥与逐帧动画编辑器](Examples/studio.png)
 
 ## 功能
 
@@ -8,6 +12,12 @@ Windows 与 macOS 的透明桌宠、编程任务看板和逐帧动作工坊。�
 - 自动发现 Codex 本机形象与任务，按需接入 VS Code、Cursor、Claude Code 和 Git。
 - 动作工坊支持绘制、拆帧、贴纸、时间轴和状态触发。角色和动作都可通过 ZIP 分享。
 - 在「联动」检查扩展心跳和连接回执。Cursor 请打开普通代码窗口。
+
+- 数据与偏好支持自动保存草稿、备份恢复、查看素材占用和确认后清理。登录自启、透明像素穿透与自动检查更新默认关闭。
+
+## 获取与使用
+
+在 [Desktop CI](https://github.com/IamJasperJ/PetMyPet/actions/workflows/desktop.yml) 中打开成功的 main 构建，在 Artifacts 选择对应架构。CI 产物保留 7 天，供测试使用。暂未发布正式 Release。
 
 ## 使用
 
@@ -27,7 +37,7 @@ npm ci
 npm run tauri dev
 ```
 
-用[左右打招呼](Examples/Wave.zip)、[爱心泡泡](Examples/Heart.zip)和[米酥](Examples/Miso.zip)试用资源包。Live2D 和 Spine 依赖用户单独提供的运行库和模型，属于实验功能。Windows x64 已完成交叉构建，仍需真机验收。
+用[左右打招呼](Examples/Wave.zip)、[爱心泡泡](Examples/Heart.zip)和[米酥](Examples/Miso.zip)试用资源包。Live2D 和 Spine 依赖用户单独提供的运行库和模型，属于实验功能。Windows x64 已通过原生 CI 构建和启动检查，仍需交互式真机验收。
 
 ## 构建与测试
 
@@ -47,3 +57,17 @@ node ../Tests/editor.js
 ## 数据与配置
 
 Codex 监听默认开启，可在「联动」关闭。程序解析本机近期活动日志中的事件与累计 Token。VS Code 和 Cursor 接入会安装内置扩展。Claude Code 接入会备份并更新用户的 settings.json，移动程序前请先断开。请只导入可信的资源包，迁移电脑前先导出自己的动作与角色。
+
+## 贡献
+
+提交 PR 前运行上面的检查，注明系统、架构和验证结果。修改资源格式时请补充旧包往返测试。问题反馈中请移除个人素材、会话内容、配置和密钥。项目代码采用 [MIT](LICENSE)，第三方模型、运行库及用户素材各自遵循其原有授权。
+
+## English
+
+PetMyPet is a desktop companion for Windows and macOS. It follows local coding tasks, displays alerts and lets you draw, import and share animations. No API key is required.
+
+- Open [Desktop CI](https://github.com/IamJasperJ/PetMyPet/actions/workflows/desktop.yml) and select a successful main run to download test artifacts. Windows requires WebView2. On macOS, select the correct Apple Silicon or Intel build.
+- Right-click your pet for settings. Open the last tab, **数据与偏好**, and select English. Some system messages and tray items are still in Chinese.
+- Click once for tasks or twice to interact. Try the [Wave](Examples/Wave.zip) or [Heart](Examples/Heart.zip) packs. Back up your work before replacing a library.
+- Codex session monitoring runs locally and can be disabled. Editor integrations are optional. Claude Code integration backs up and updates your user settings. Disconnect before moving the binary.
+- Install Node.js 24, stable Rust and the native Tauri prerequisites. In `desktop`, run `npm ci` then `npm run tauri dev`. Run the checks above before submitting a PR.
