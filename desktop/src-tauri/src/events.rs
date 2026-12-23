@@ -1,6 +1,8 @@
-use chrono::{DateTime, Duration, Local};
+use chrono::{DateTime, Local};
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -140,6 +142,8 @@ pub struct Monitor {
     offsets: HashMap<PathBuf, u64>,
     resumed: HashSet<PathBuf>,
     next_discovery: f64,
+    watcher: Option<RecommendedWatcher>,
+    changes: Arc<Mutex<HashSet<PathBuf>>>,
     usage: HashMap<String, u64>,
     pub repo: Option<PathBuf>,
     pub head: Option<String>,
@@ -283,26 +287,70 @@ impl Monitor {
                     && d.symlink_metadata().is_ok_and(|m| m.is_dir())
             })
         }
-        let today = Local::now().date_naive();
-        let hot = [today, today - Duration::days(1)]
-            .map(|day| root.join(day.format("%Y/%m/%d").to_string()));
         if now() >= self.next_discovery {
-            self.next_discovery = now() + 15.;
-            self.resumed.clear();
-            for year in dated(root, 4) {
-                for month in dated(&year, 2) {
-                    for day in dated(&month, 2).filter(|day| !hot.contains(day)) {
-                        self.resumed.extend(files(&day).filter(|f| recent(f)));
+            if self.watcher.is_none() {
+                let changes = Arc::clone(&self.changes);
+                if let Ok(mut watcher) =
+                    notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+                        if let Ok(e) = event {
+                            if e.kind.is_access() {
+                                return;
+                            }
+                            if let Ok(mut paths) = changes.lock() {
+                                for path in e.paths {
+                                    if path.extension().is_some_and(|ext| ext == "jsonl")
+                                        && paths.len() < 4096
+                                    {
+                                        paths.insert(path);
+                                    }
+                                }
+                            }
+                        }
+                    })
+                {
+                    if watcher.watch(root, RecursiveMode::Recursive).is_ok() {
+                        self.watcher = Some(watcher)
                     }
                 }
             }
+            self.next_discovery = now() + if self.watcher.is_some() { 300. } else { 5. };
+            self.resumed.clear();
+            for year in dated(root, 4) {
+                for month in dated(&year, 2) {
+                    for day in dated(&month, 2) {
+                        self.resumed.extend(files(&day).filter(|f| recent(f)))
+                    }
+                }
+            }
+            self.offsets.retain(|p, _| self.resumed.contains(p));
+            self.usage.retain(|key, _| {
+                self.resumed
+                    .iter()
+                    .any(|p| p.file_name().is_some_and(|n| n == key.as_str()))
+            });
         }
-        let mut paths = self.resumed.clone();
-        for dir in hot {
-            paths.extend(files(&dir));
+        if let Ok(mut dirty) = self.changes.lock() {
+            self.resumed.extend(dirty.drain().filter(|path| {
+                let Ok(rel) = path.strip_prefix(root) else {
+                    return false;
+                };
+                let parts: Vec<_> = rel.iter().collect();
+                parts.len() == 4
+                    && parts[..3].iter().zip([4, 2, 2]).all(|(p, n)| {
+                        p.len() == n && p.as_encoded_bytes().iter().all(u8::is_ascii_digit)
+                    })
+            }));
         }
+        self.resumed.retain(|p| recent(p));
         let mut events = vec![];
-        for file in paths.into_iter().filter(|f| recent(f)) {
+        for file in self.resumed.clone() {
+            if self
+                .offsets
+                .get(&file)
+                .is_some_and(|off| file.metadata().is_ok_and(|m| m.len() == *off))
+            {
+                continue;
+            }
             events.extend(self.tail(&file).unwrap_or_default());
         }
         events
@@ -314,6 +362,8 @@ impl Monitor {
             self.offsets.clear();
             self.usage.clear();
             self.resumed.clear();
+            self.watcher = None;
+            self.changes = Arc::default();
             self.next_discovery = 0.;
             vec![]
         };

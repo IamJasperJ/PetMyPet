@@ -189,7 +189,14 @@ async fn save_zip(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<bo
     else {
         return Ok(false);
     };
-    fs::write(file.into_path().map_err(|e| e.to_string())?, data).map_err(|e| e.to_string())?;
+    use std::io::Write;
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or("无效路径")?)
+        .map_err(|e| e.to_string())?;
+    tmp.write_all(data)
+        .and_then(|_| tmp.as_file().sync_all())
+        .map_err(|e| e.to_string())?;
+    tmp.persist(path).map_err(|e| e.to_string())?;
     Ok(true)
 }
 #[tauri::command]
@@ -220,6 +227,20 @@ fn playlist(app: AppHandle, names: Vec<String>) -> Result<(), String> {
         Ok(())
     };
     update().map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn startup(app: AppHandle, enabled: Option<bool>) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let manager = app.autolaunch();
+    if let Some(enable) = enabled {
+        (if enable {
+            manager.enable()
+        } else {
+            manager.disable()
+        })
+        .map_err(|e| e.to_string())?;
+    }
+    manager.is_enabled().map_err(|e| e.to_string())
 }
 fn main() {
     let args: Vec<_> = std::env::args().collect();
@@ -252,7 +273,14 @@ fn main() {
         .ok()
         .and_then(|v| serde_json::from_slice(&v).ok())
         .flatten();
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if !smoke::enabled() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            settings(app, "library")
+        }));
+    }
+    builder
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(Mutex::new(monitor))
         .manage(resources::Mounts::default())
         .manage(std::sync::atomic::AtomicUsize::new(0))
@@ -266,6 +294,7 @@ fn main() {
         })
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            startup,
             control,
             poll,
             repo,

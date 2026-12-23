@@ -1,0 +1,91 @@
+name: Desktop CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            bundle: nsis
+            arch: windows-x64
+          - os: macos-15
+            bundle: app
+            arch: macos-arm64
+          - os: macos-15-intel
+            bundle: app
+            arch: macos-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: |
+          rustup default stable
+          rustup component add rustfmt
+          npm ci
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: ${{ matrix.arch }}-rust-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - name: Check and test
+        run: |
+          npm run build
+          npm test
+          node ../Tests/editor.js
+          cargo fmt --manifest-path src-tauri/Cargo.toml --check
+          cargo test --manifest-path src-tauri/Cargo.toml --locked
+      - name: Build native app
+        run: npm run tauri build -- --bundles ${{ matrix.bundle }}
+      - name: Windows startup and event smoke
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PETMYPET_HOME = Join-Path $env:RUNNER_TEMP 'pet-test'
+          $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'pet-codex'
+          $bin = Resolve-Path 'src-tauri/target/release/petmypet.exe'
+          foreach ($params in @('--check','emit Demo working hello','--smoke --smoke-template')) {
+            $p = Start-Process $bin -ArgumentList $params -WorkingDirectory $PWD.Path -PassThru
+            if (!$p.WaitForExit(40000) -or $p.ExitCode -ne 0) { throw "Startup failed $params" }
+          }
+          if (!(Test-Path "$env:PETMYPET_HOME/Events/*.json") -or !(Test-Path 'build/settings.txt') -or !(Test-Path 'build/pet.txt')) { throw 'Missing smoke evidence' }
+      - name: Prepare artifacts
+        run: |
+          mkdir -p artifacts
+          if [[ "$RUNNER_OS" = macOS ]]; then
+            src-tauri/target/release/petmypet --check
+            ditto -c -k --keepParent "src-tauri/target/release/bundle/macos/PetMyPet Desktop.app" artifacts/PetMyPet.zip
+          else
+            cp src-tauri/target/release/bundle/nsis/*.exe artifacts/
+          fi
+          node extension.mjs artifacts/PetMyPet.vsix
+          cd artifacts
+          if command -v sha256sum >/dev/null; then sha256sum * > SHA256SUMS.txt; else shasum -a 256 * > SHA256SUMS.txt; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PetMyPet-${{ matrix.arch }}
+          path: desktop/artifacts/
+          if-no-files-found: error
+          retention-days: 7

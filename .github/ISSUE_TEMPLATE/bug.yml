@@ -1,0 +1,16 @@
+name: Bug report
+description: Report a reproducible problem / 反馈问题
+body:
+  - type: input
+    id: platform
+    attributes:
+      label: PetMyPet version, OS and architecture
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, expected and actual behavior
+      description: 请勿上传会话、个人配置或密钥。Please redact personal data.
+    validations:
+      required: true

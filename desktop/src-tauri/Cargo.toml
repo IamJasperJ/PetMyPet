@@ -1,11 +1,15 @@
 [package]
 name = "petmypet"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2021"
 [build-dependencies]
 cc = "1"
 tauri-build = { version="2", features= [] }
 [dependencies]
+tauri-plugin-single-instance="2"
+tauri-plugin-autostart="2"
+notify="8"
+tempfile="3"
 sha2="0.11"
 percent-encoding="2"
 natord="1"

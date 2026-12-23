@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
-const bundle=path.resolve('../build/demo.vsix')
+const bundle=path.join(mkdtempSync(path.join(tmpdir(),'pet-bundle-')),'demo.vsix')
 execFileSync(process.execPath,['extension.mjs',bundle])
 for(const [name,cli] of [['Visual Studio Code','code'],['Cursor','cursor']]){
  const command='/Applications/'+name+'.app/Contents/Resources/app/bin/'+cli
