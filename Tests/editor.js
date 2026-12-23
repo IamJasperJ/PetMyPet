@@ -37,10 +37,12 @@ async function test(name,tool) {
   await handlers.debug(execution)
   await handlers.stop(execution)
   const dir = path.join(home,'Events')
-  const events = fs.readdirSync(dir).map(f=>JSON.parse(fs.readFileSync(path.join(dir,f)))).filter(e=>e.source===name)
+  // Writers publish only after atomic rename. Ignore incomplete events like the Rust consumer.
+  fs.writeFileSync(path.join(dir,tool+'.tmp'),'{')
+  const events = fs.readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(dir,f)))).filter(e=>e.source===name)
   assert.deepEqual(events.map(e=>e.state).sort(),['failed','idle','working','working'])
   assert.equal(new Set(events.map(e=>e.session)).size,1)
   subscriptions.forEach(s=>s?.dispose())
   console.log(name,'activation, heartbeat, nonce and events passed')
 }
-Promise.all([test('VS Code','vscode'),test('Cursor','cursor')]).finally(()=>fs.rmSync(home,{recursive:true,force:true}))
+test('VS Code','vscode').then(()=>test('Cursor','cursor')).finally(()=>fs.rmSync(home,{recursive:true,force:true}))
