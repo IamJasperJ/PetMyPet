@@ -1,0 +1,107 @@
+<!doctype html><meta charset="utf-8" />
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'self' petrig: http://petrig.localhost https://petrig.localhost 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' petrig: http://petrig.localhost https://petrig.localhost data: blob:; connect-src 'self' petrig: http://petrig.localhost https://petrig.localhost data: blob:"
+/>
+<style>
+  body,
+  #pet,
+  canvas,
+  .spine-player {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+  }
+  body {
+    color: #da6535;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+<div id="pet"></div>
+<!--libs-->
+<script>
+  const box = document.getElementById("pet");
+  // The opaque sandbox only talks to its own temporary resource mount.
+  let timer;
+  async function poll(path) {
+    const [next, stop] = await (
+      await fetch(path, { cache: "no-store" })
+    ).json();
+    if (row !== next || stop !== paused) window.motion(next, stop);
+  }
+  function report(state) {
+    clearInterval(timer);
+    if (state === "rig-ready") {
+      poll("_ready").catch(failed);
+      timer = setInterval(
+        () => poll("_motion").catch(() => clearInterval(timer)),
+        250,
+      );
+    } else fetch("_error").catch(() => {});
+  }
+  let row = 0,
+    paused = false,
+    apply = () => {};
+  window.motion = (i, p) => {
+    row = i;
+    paused = p;
+    apply();
+  };
+  function failed(error) {
+    report("rig-error");
+    box.textContent = "模型加载失败，请检查运行库与资源";
+  }
+  async function boot() {
+    const cfg = await (await fetch("rig.json")).json();
+    const motion = () => cfg.motions?.[row] || cfg.motions?.[0];
+    if (cfg.engine === "live2d") {
+      const app = new PIXI.Application({
+        width: 384,
+        height: 416,
+        backgroundAlpha: 0,
+        autoStart: true,
+      });
+      box.appendChild(app.view);
+      const model = await PIXI.live2d.Live2DModel.from(
+        new URL(cfg.model, location.href).href,
+      );
+      model.anchor.set(0.5, 0.5);
+      model.scale.set(Math.min(380 / model.width, 410 / model.height));
+      model.position.set(192, 208);
+      app.stage.addChild(model);
+      apply = () => {
+        if (paused) {
+          app.stop();
+          return;
+        }
+        app.start();
+        if (motion()) model.motion(motion());
+      };
+      apply();
+      report("rig-ready");
+    } else {
+      new spine.SpinePlayer("pet", {
+        skeleton: cfg.model,
+        atlas: cfg.atlas,
+        animation: motion(),
+        alpha: true,
+        backgroundColor: "00000000",
+        showControls: false,
+        error: failed,
+        success(player) {
+          apply = () => {
+            if (motion()) player.setAnimation(motion(), true);
+            paused ? player.pause() : player.play();
+          };
+          apply();
+          report("rig-ready");
+        },
+      });
+    }
+  }
+  boot().catch(failed);
+</script>

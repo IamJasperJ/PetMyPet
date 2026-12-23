@@ -1,0 +1,13 @@
+{
+  "id": "6A364E54-4D54-4831-9AD6-8877C2B019AB",
+  "name": "左右打招呼",
+  "triggers": [],
+  "sources": [],
+  "mode": "循环",
+  "text": "你好呀",
+  "sound": "",
+  "poses": [
+    {"row": 3, "duration": 0.45, "x": -12, "y": 0, "angle": -12, "zoom": 1, "curve": "平滑"},
+    {"row": 3, "duration": 0.45, "x": 12, "y": 0, "angle": 12, "zoom": 1, "mirror": true}
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "clips": [
+    {
+      "id": "0635b1d3-b627-4343-8825-c9115e76d689",
+      "name": "收工",
+      "triggers": [
+        "done"
+      ],
+      "sources": [],
+      "mode": "一次",
+      "text": "搞定啦！",
+      "sound": "sounds/chime.wav",
+      "poses": [
+        {
+          "row": 3,
+          "x": -12,
+          "y": 0,
+          "angle": -9,
+          "zoom": 1,
+          "duration": 0.5
+        },
+        {
+          "row": 4,
+          "x": 9,
+          "y": -17,
+          "angle": 13,
+          "zoom": 1,
+          "duration": 0.5
+        },
+        {
+          "row": 0,
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "zoom": 1,
+          "duration": 0.5
+        }
+      ]
+    },
+    {
+      "id": "db8dc0ee-8f50-4345-8a26-191784706196",
+      "name": "等一下",
+      "triggers": [
+        "waiting"
+      ],
+      "sources": [],
+      "mode": "一次",
+      "text": "轮到你啦",
+      "sound": "",
+      "poses": [
+        {
+          "row": 7,
+          "x": 6,
+          "y": 0,
+          "angle": 12,
+          "zoom": 1,
+          "duration": 0.5
+        },
+        {
+          "row": 3,
+          "x": -6,
+          "y": 0,
+          "angle": -8,
+          "zoom": 1,
+          "duration": 0.5
+        },
+        {
+          "row": 7,
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "zoom": 1,
+          "duration": 0.5
+        }
+      ]
+    },
+    {
+      "id": "097cf365-6768-4b18-8450-a61a99e9d201",
+      "name": "加油",
+      "triggers": [
+        "failed"
+      ],
+      "sources": [],
+      "mode": "一次",
+      "text": "一起看看哪里出错了",
+      "sound": "",
+      "poses": [
+        {
+          "row": 5,
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "zoom": 1,
+          "duration": 0.5
+        },
+        {
+          "row": 8,
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "zoom": 1,
+          "duration": 0.5
+        }
+      ]
+    }
+  ],
+  "mapping": {},
+  "habits": [
+    3,
+    4,
+    6
+  ]
+}
