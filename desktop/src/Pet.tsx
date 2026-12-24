@@ -1,3 +1,5 @@
+import { StarGame } from "./StarGame";
+import { Director, delay, frameAt, taskTrigger, type Step } from "./behavior";
 import { t } from "./lang";
 import { readPosition } from "./storage";
 import { alphaHit } from "./hit";
@@ -268,12 +270,72 @@ export function Pet() {
   const [scene, show] = useState<Scene>({ start: Date.now(), mood: "idle" });
   const [epoch, reload] = useState(0);
   const [tilt, lean] = useState(0);
+  const [gameId, setGameId] = useState(0);
+  const playing = useRef(false);
+  const director = useRef(new Director());
+  const timerRef = useRef<number | undefined>(undefined);
+  function cancel() {
+    clearTimeout(timerRef.current);
+    walking = false;
+    active = "";
+    until = 0;
+  }
+  function routine(
+    steps: Step[],
+    mood: Scene["mood"] = "idle",
+    fallbackText = "",
+    localize = false,
+  ) {
+    if (!steps.length) return;
+    cancel();
+    const start = Date.now();
+    until = start + steps.reduce((total, s) => total + s.ms, 0);
+    const tick = () => {
+      const now = Date.now();
+      const frame = frameAt(steps, now - start);
+      if (!frame) return;
+      const { step: s, remaining } = frame;
+      const clip = cfg.clips.find((c) => c.id === s.clip);
+      present({
+        mood,
+        start: now,
+        row: s.row,
+        caption: (localize ? t(s.text) : s.text) || clip?.text || fallbackText,
+        effect: s.effect,
+        clip,
+      });
+      timerRef.current = window.setTimeout(tick, remaining);
+    };
+    tick();
+  }
+  function interact(trigger: "hold" | "win" | "play" | "pat") {
+    const now = Date.now();
+    if (trigger !== "play") idle = now;
+    const rule = director.current.choose(cfg.rules, trigger, "", now);
+    if (rule) return routine(rule);
+    if (trigger === "pat") {
+      const clip = match(cfg.clips, "done", "双击");
+      if (clip) return preview({ clip, effect: "爱心泡泡" });
+    }
+    routine(director.current.spontaneous(trigger, now), "idle", "", true);
+  }
+  function game(on: boolean) {
+    popup(false);
+    playing.current = on;
+    setGameId((id) => (on ? id + 1 : 0));
+    if (on) {
+      cancel();
+      idle = Date.now();
+      present({ mood: "idle", row: 8, start: idle });
+    }
+  }
   function present(next: Scene) {
     show(next);
     audio(next).catch(console.warn);
   }
   function preview(p: Preview) {
-    popup(false);
+    cancel();
+    game(false);
     active = "";
     idle = Date.now();
     until =
@@ -307,16 +369,18 @@ export function Pet() {
       preview({ row: i === 0 ? (left ? 2 : 1) : 8, mood: "idle" });
       await walk(i === 8);
     }
-    if (i === 6) preview({ row: [3, 4, 8][Math.floor(Math.random() * 3)] });
+    if (i === 6) interact("play");
     if (i === 7) preview({ row: 3, effect: "夜深啦，休息一下" });
   }
   function pat() {
-    preview({ clip: match(cfg.clips, "done", "双击"), effect: "爱心泡泡" });
+    game(false);
+    interact("pat");
   }
   useEffect(() => {
+    let pendingTask: Job | undefined;
     let busy = false,
       night = Number(localStorage.getItem("night") || 0),
-      nextIdle = Date.now() + 25000;
+      nextIdle = Date.now() + delay(cfg.tempo);
     const poll = async () => {
       if (busy) return;
       busy = true;
@@ -345,13 +409,40 @@ export function Pet() {
           caption,
           repo: batch.repo,
         });
+        const urgent = mood === "waiting" || mood === "failed";
+        const fresh = taskTrigger(event, batch.events);
+        if (fresh) pendingTask = event;
         if (
-          now < until &&
-          !batch.events.some((e) => ["waiting", "failed"].includes(e.state))
+          pendingTask !== undefined &&
+          (!event ||
+            key(event) !== key(pendingTask) ||
+            pendingTask.time !== event.time ||
+            pendingTask.state !== event.state)
         )
-          return;
+          pendingTask = undefined;
+        if (urgent && fresh) {
+          game(false);
+          cancel();
+        }
+        if (playing.current || drag || Date.now() < until) return;
         until = 0;
         const session = (event ? key(event) : "") + mood;
+        if (pendingTask) {
+          const { state, source } = pendingTask;
+          pendingTask = undefined;
+          if (!cfg.paused && state !== "rest" && state !== "idle") {
+            const steps = director.current.choose(
+              cfg.rules,
+              state,
+              source,
+              now,
+            );
+            if (steps) {
+              routine(steps, state, caption);
+              return;
+            }
+          }
+        }
         if (session !== active) {
           const c =
             match(cfg.clips, mood, event?.source || "") ??
@@ -359,7 +450,7 @@ export function Pet() {
               void emitTo("settings", "notice", String(e));
               return undefined;
             }));
-          if (until > Date.now()) return;
+          if (until > Date.now() || drag || playing.current) return;
           active = session;
           present({ mood, start: now, caption: c?.text || caption, clip: c });
           if (mood === "rest" && cfg.habits.includes(1)) void dock();
@@ -370,7 +461,7 @@ export function Pet() {
           now >= nextIdle &&
           (await win.isVisible())
         ) {
-          nextIdle = now + 25000 + Math.random() * 30000;
+          nextIdle = now + delay(cfg.tempo);
           const hour = new Date().getHours();
           if (
             cfg.habits.includes(7) &&
@@ -412,6 +503,11 @@ export function Pet() {
         reload((n) => n + 1);
         active = "";
       }),
+      listen("stars", () => game(true)),
+      listen<Step[]>("routine", (e) => {
+        game(false);
+        routine(e.payload);
+      }),
       listen<number>("habit", (e) => void habit(e.payload)),
       listen<string>("play-item", ({ payload }) => {
         const [kind, n] = payload.split(":");
@@ -426,6 +522,15 @@ export function Pet() {
       listen<Config>("config", (e) => {
         const old = cfg;
         cfg = e.payload;
+        if (cfg.tempo !== old.tempo) nextIdle = Date.now() + delay(cfg.tempo);
+        if (
+          cfg.paused ||
+          cfg.selected !== old.selected ||
+          JSON.stringify(old.rules) !== JSON.stringify(cfg.rules)
+        ) {
+          cancel();
+          game(false);
+        }
         set(cfg);
         if (JSON.stringify(cfg.clips) !== JSON.stringify(old.clips))
           void syncMenu();
@@ -442,6 +547,28 @@ export function Pet() {
     if (smoke) {
       void (async () => {
         await resize();
+        if (smoke?.page === "habits" && smoke.template) {
+          game(true);
+          for (let i = 0; i < 5; i++) {
+            await new Promise((r) => setTimeout(r, 140));
+            const star =
+              document.querySelector<HTMLButtonElement>(".starplay .star");
+            if (!star || !star.getBoundingClientRect().width) return;
+            star.click();
+          }
+          await new Promise((r) => setTimeout(r, 160));
+          if (
+            !document.querySelector(".starplay") &&
+            document.querySelector(".spark")
+          )
+            document.body.dataset.diagnostic = "stars-ok";
+          await new Promise((r) => setTimeout(r, 1850));
+          if (
+            document.body.dataset.diagnostic === "stars-ok" &&
+            document.querySelector(".bubble")?.textContent === t("接住！")
+          )
+            document.body.dataset.diagnostic = "preview-ok";
+        }
         if (smoke?.motion) {
           const before = await win.outerPosition();
           await walk(true);
@@ -503,6 +630,8 @@ export function Pet() {
       cfg.passthrough ? 60 : 160,
     );
     return () => {
+      cancel();
+      clearTimeout(click.current);
       clearInterval(timer);
       clearInterval(gaze);
       clearTimeout(moved);
@@ -515,6 +644,10 @@ export function Pet() {
       className="pet"
       onContextMenu={(e) => {
         e.preventDefault();
+        if (playing.current) {
+          game(false);
+          return;
+        }
         popup(!menu);
       }}
       onMouseLeave={() => lean(0)}
@@ -539,10 +672,19 @@ export function Pet() {
           }
           const x = e.clientX,
             y = e.clientY;
+          const hold = window.setTimeout(() => {
+            cleanup();
+            clearTimeout(click.current);
+            click.current = undefined;
+            interact("hold");
+          }, 620);
           const move = (event: PointerEvent) => {
             if (Math.hypot(event.clientX - x, event.clientY - y) < 4) return;
             cleanup();
             perched = 0;
+            clearTimeout(click.current);
+            click.current = undefined;
+            cancel();
             drag = true;
             walking = false;
             if (cfg.habits.includes(4)) lean(12);
@@ -565,9 +707,14 @@ export function Pet() {
               }, 300);
           };
           function cleanup() {
+            clearTimeout(hold);
+            window.removeEventListener("blur", cleanup);
+            window.removeEventListener("pointercancel", cleanup);
             window.removeEventListener("pointermove", move);
             window.removeEventListener("pointerup", up);
           }
+          window.addEventListener("pointercancel", cleanup);
+          window.addEventListener("blur", cleanup);
           window.addEventListener("pointermove", move);
           window.addEventListener("pointerup", up);
         }}
@@ -580,8 +727,35 @@ export function Pet() {
           gaze={tilt}
         />
       </div>
+      {!!gameId && (
+        <StarGame
+          key={gameId}
+          exit={() => game(false)}
+          hit={() =>
+            present({
+              mood: "idle",
+              start: Date.now(),
+              row: 4,
+              effect: "星星雨",
+            })
+          }
+          win={() => {
+            game(false);
+            interact("win");
+          }}
+        />
+      )}
       {menu && (
         <div className="popup">
+          <button onClick={() => game(true)}>★ {t("接住星星")}</button>
+          <button
+            onClick={() => {
+              popup(false);
+              void control("habits");
+            }}
+          >
+            {t("我的连续动作")}
+          </button>
           <button
             onClick={() => {
               popup(false);

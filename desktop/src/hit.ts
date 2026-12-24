@@ -1,7 +1,7 @@
 // Reuse the image's transformed bounds, never capture the desktop.
 let sample: CanvasRenderingContext2D | null = null;
 export function alphaHit(x: number, y: number) {
-  if (document.querySelector(".popup")) return true;
+  if (document.querySelector(".popup, .starplay")) return true;
   if (x < 0 || x >= window.innerWidth || y < 0 || y >= window.innerHeight)
     return true;
   const bubble = document.querySelector(".bubble")?.getBoundingClientRect();

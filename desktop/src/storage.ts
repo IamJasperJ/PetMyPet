@@ -1,3 +1,4 @@
+import { validRules } from "./behavior.ts";
 import { initial, validate, type Clip, type Config } from "./core.ts";
 import { get, keys, delMany } from "idb-keyval";
 export const schemaVersion = 1;
@@ -23,6 +24,8 @@ export function parseConfig(data: string): Config {
       throw Error("配置字段异常 " + k);
   }
   if (
+    !validRules(c.rules) ||
+    ![0, 1, 2].includes(c.tempo) ||
     !Number.isFinite(c.size) ||
     c.size < 80 ||
     c.size > 260 ||

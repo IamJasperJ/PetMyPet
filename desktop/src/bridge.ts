@@ -26,7 +26,7 @@ export type Status = {
   mood: Mood;
   caption: string;
 };
-export const effects = ["爱心泡泡", "星星雨", "摇摆舞", "空中转圈"];
+export { effects } from "./behavior";
 export type Library = {
   pets: { id: string; name: string }[];
   root: string;

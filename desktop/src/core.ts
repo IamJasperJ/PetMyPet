@@ -176,6 +176,8 @@ export function sample(c: Clip, time: number, seed = 1) {
   return prev;
 }
 export type Config = {
+  rules: import("./behavior").Rule[];
+  tempo: number;
   passthrough: boolean;
   top: boolean;
   spaces: boolean;
@@ -200,6 +202,8 @@ export type Config = {
   pets: { id: string; name: string }[];
 };
 export const initial: Config = {
+  rules: [],
+  tempo: 1,
   passthrough: false,
   top: true,
   spaces: true,

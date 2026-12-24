@@ -1,3 +1,4 @@
+import { Habits } from "./Habits";
 import { checkUpdates } from "./updates";
 import { t } from "./lang";
 import { backup, restoreBackup } from "./backup";
@@ -128,11 +129,28 @@ export function Settings() {
   useEffect(() => {
     if (smoke) {
       go(smoke.page);
-      if (smoke.template)
+      if (smoke.template && smoke.page !== "habits")
         template(0).then((c) => {
           setDraft(c);
           void play({ clip: c });
         });
+      if (smoke.page === "habits" && smoke.template) {
+        setTimeout(
+          () =>
+            document
+              .querySelector<HTMLButtonElement>(".recipe button")
+              ?.click(),
+          1100,
+        );
+        setTimeout(() => {
+          if (document.querySelectorAll(".beat").length === 2) {
+            document
+              .querySelector<HTMLButtonElement>(".recipe .tryRoutine")
+              ?.click();
+            document.body.dataset.diagnostic = "rules-ok";
+          }
+        }, 1500);
+      }
       if (smoke.page === "data") {
         void backup(cfg, [])
           .then(restoreBackup)
@@ -253,25 +271,12 @@ export function Settings() {
             </button>
           ))}
         </nav>
-        <small className="version">DESKTOP　/　0.6.0</small>
+        <small className="version">DESKTOP　/　0.7.0</small>
       </aside>
       <article tabIndex={0} inert={busy} key={page}>
         <header>
           <h2>{t(intro?.[1] ?? "")}</h2>
-          <button
-            onClick={() =>
-              void play({
-                clip: cfg.clips.find(
-                  (c) =>
-                    c.triggers.includes("done") &&
-                    (!c.sources.length || c.sources.includes("双击")),
-                ),
-                effect: "爱心泡泡",
-              })
-            }
-          >
-            {t("摸摸它")}
-          </button>
+          <button onClick={() => emitTo("pet", "pat")}>{t("摸摸它")}</button>
           <button onClick={() => update({ muted: !cfg.muted })}>
             {cfg.muted ? <VolumeX /> : <Volume2 />}
             {t(cfg.muted ? "已静音" : "音效")}
@@ -455,6 +460,7 @@ export function Settings() {
         )}
         {page === "habits" && (
           <>
+            <Habits cfg={cfg} update={update} />
             <p>{t("勾选后立即生效。散步、探头和玩耍会在空闲时随机触发。")}</p>
             {[
               "沿屏幕底边散步",

@@ -1,4 +1,4 @@
-# PetMyPet Desktop 0.6.0
+# PetMyPet Desktop 0.7.0
 
 Windows 与 macOS 的透明桌宠、编程任务看板和逐帧动作工坊。主应用在 [desktop](desktop/)，使用 Tauri 2、Rust、React 和 TypeScript。无需 API Key。
 
@@ -7,6 +7,10 @@ Windows 与 macOS 的透明桌宠、编程任务看板和逐帧动作工坊。�
 ![内置角色米酥与逐帧动画编辑器](Examples/studio.png)
 
 ## 功能
+
+- 右键选「接住星星」，点击五颗随机排列的星星。长按或连续双击桌宠，看看它的不同反应。
+- 在「习惯」选择空闲节奏，把已保存的自定义动作、气泡和特效串成最多八步的反应。可选触发来源、概率和冷却时间。
+- 外部程序可在本机调用 `petmypet emit MyAgent done task-1`。先在「习惯」创建「完成啦」规则并填入来源 `MyAgent`。当前仅接收本地状态事件。
 
 - 透明置顶桌宠，支持拖放、全屏显示规则、窗口停靠和空闲动作。
 - 自动发现 Codex 本机形象与任务，按需接入 VS Code、Cursor、Claude Code 和 Git。
@@ -66,6 +70,7 @@ Codex 监听默认开启，可在「联动」关闭。程序解析本机近期�
 
 PetMyPet is a desktop companion for Windows and macOS. It follows local coding tasks, displays alerts and lets you draw, import and share animations. No API key is required.
 
+- Hold or repeatedly double-click your pet, or right-click to catch five stars. In Habits, chain up to eight steps per reaction and choose pace, source, probability and cooldown.
 - Open [Desktop CI](https://github.com/IamJasperJ/PetMyPet/actions/workflows/desktop.yml) and select a successful main run to download test artifacts. Windows requires WebView2. On macOS, select the correct Apple Silicon or Intel build.
 - Right-click your pet for settings. Open the last tab, **数据与偏好**, and select English. Some system messages and tray items are still in Chinese.
 - Click once for tasks or twice to interact. Try the [Wave](Examples/Wave.zip) or [Heart](Examples/Heart.zip) packs. Back up your work before replacing a library.

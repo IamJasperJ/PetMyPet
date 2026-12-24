@@ -28,19 +28,21 @@ anchor:{set(){}},scale:{set(){}},position:{set(){}},motion(name){if(name!=='idle
 window.spine={SpinePlayer:class{constructor(_,cfg){fetch(cfg.atlas).then(r=>r.text()).then(s=>s==='test'?cfg.success(this):cfg.error())}
 setAnimation(name){if(name!=='idle')throw Error('motion')}pause(){}play(){}}}
 """)
-    for mode in sys.argv[3:] or ['studio','data','live2d','spine','fallback']:
+    for mode in sys.argv[3:] or ['studio','data','habits','live2d','spine','fallback']:
         case=out/mode
         case.mkdir(exist_ok=True)
         args=[binary,'--smoke']
+        if mode=='habits': args+=['--smoke-template']
         if mode=='studio':
             args+=['--smoke-template','--motion-test']
         if mode=='fallback':
             (r/'pixi.min.js').unlink()
-        skin='miso' if mode in ['studio','data'] else 'local/'+('live2d' if mode=='fallback' else mode)
-        subprocess.run(args,cwd=case,env=dict(env,PET_PAGE={'studio':'3','data':'8'}.get(mode,'0'),PET_TEST_SKIN=skin),check=True,timeout=35)
+        skin='miso' if mode in ['studio','data','habits'] else 'local/'+('live2d' if mode=='fallback' else mode)
+        subprocess.run(args,cwd=case,env=dict(env,PET_PAGE={'studio':'3','data':'8','habits':'4'}.get(mode,'0'),PET_TEST_SKIN=skin),check=True,timeout=35)
         for name in ['pet','settings']:
             report=json.loads((case/'build'/f'{name}.txt').read_text())
             print(mode,name,report['model'],report['images'],flush=True)
             assert report['model']==(mode in ('live2d','spine')), report
+            if mode=='habits': assert report.get('diagnostic')==('rules-ok' if name=='settings' else 'preview-ok'),report
             if name=='settings' and mode=='studio': assert report['images']>=16,report
             if name=='settings' and mode=='data': assert report.get('diagnostic')=='backup-ok',report

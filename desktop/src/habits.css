@@ -1,0 +1,117 @@
+.playfield {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(118deg, #d7efe5, #fff3d9);
+  padding: 20px 24px;
+  margin: 14px 0 20px;
+}
+.playfield p {
+  max-width: 68%;
+  margin: 4px 0 12px;
+}
+.playfield small {
+  letter-spacing: 2px;
+  font-weight: 700;
+  color: #387364;
+}
+.orbit {
+  position: absolute;
+  right: 4%;
+  top: 50%;
+  transform: translateY(-50%) rotate(-14deg);
+  width: 26%;
+  aspect-ratio: 1;
+  border: 1px dashed #de954477;
+  border-radius: 100%;
+  display: grid;
+  place-items: center;
+  color: #ffbb42;
+  z-index: -1;
+}
+.orbit b {
+  font-size: 72px;
+  text-shadow:
+    2px 4px #d88432,
+    -2px -2px white;
+  line-height: 1;
+}
+.orbit i {
+  position: absolute;
+  right: 8%;
+  top: 0;
+  color: #469881;
+  font-size: 32px;
+}
+.orbit i:last-child {
+  left: 4%;
+  top: 60%;
+  color: #f38b68;
+}
+.recipe {
+  background: white;
+  border: 1px solid var(--faint);
+  padding: 14px 18px;
+  border-radius: 16px;
+  margin: 10px 0 20px;
+}
+.beat {
+  background: #f5f8f6;
+  padding: 6px 12px;
+  margin: 10px 0;
+  border-radius: 12px;
+}
+.beat b {
+  background: #d7eee4;
+  border-radius: 50%;
+  width: 24px;
+  line-height: 24px;
+  text-align: center;
+}
+.recipe select {
+  max-width: 170px;
+}
+.recipe input[type="range"] {
+  width: 95px;
+}
+.starplay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 22px;
+  background: #27453420;
+  overflow: hidden;
+}
+.starplay button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  left: 50%;
+  top: 17px;
+  border-radius: 30px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.starplay .star {
+  background: #ffefbf;
+  color: #d4780a;
+  border: 2px solid white;
+  box-shadow: 0 3px 10px #873b183b;
+  font-size: 23px;
+  width: 36px;
+  height: 36px;
+  justify-content: center;
+  padding: 0;
+  animation: arrive 0.25s ease-out;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.45) rotate(-45deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .starplay .star {
+    animation: none;
+  }
+}
