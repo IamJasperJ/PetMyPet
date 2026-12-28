@@ -1,25 +1,11 @@
-import { states, type Mood, type Job } from "./core.ts";
-
-export const triggers = [
-  "pat",
-  "hold",
-  "play",
-  "win",
-  ...states.filter((s) => s !== "rest" && s !== "idle"),
-] as const;
-export type Trigger =
-  "pat" | "hold" | "play" | "win" | Exclude<Mood, "rest" | "idle">;
-export const labels: Record<Trigger, string> = {
+export const labels = {
   pat: "双击",
   hold: "长按",
   play: "空闲时玩耍",
   win: "集齐星星",
-  thinking: "思考中",
-  working: "工作中",
-  waiting: "需要你确认",
-  done: "完成啦",
-  failed: "遇到错误",
+  manual: "仅手动",
 };
+export type Trigger = keyof typeof labels;
 export const styles = ["安静", "自在", "活泼"] as const;
 export type Step = {
   row: number;
@@ -31,7 +17,6 @@ export type Step = {
 export type Rule = {
   id: string;
   trigger: Trigger;
-  source: string;
   cooldown: number;
   chance: number;
   enabled: boolean;
@@ -57,9 +42,9 @@ export function validRules(rules: Rule[]) {
         r &&
         short(r.id, 100) &&
         r.id.length &&
-        short(r.source, 64) &&
         typeof r.enabled === "boolean" &&
-        triggers.includes(r.trigger) &&
+        typeof r.trigger === "string" &&
+        Object.hasOwn(labels, r.trigger) &&
         bounded(r.cooldown, 0, 3600) &&
         bounded(r.chance, 1, 100) &&
         Array.isArray(r.steps) &&
@@ -70,27 +55,12 @@ export function validRules(rules: Rule[]) {
             bounded(s.row, 0, 8) &&
             short(s.text, 40) &&
             bounded(s.ms, 300, 10000) &&
-            (!s.effect ? s.effect === "" : effects.includes(s.effect)) &&
+            (s.effect === "" || effects.includes(s.effect)) &&
             (s.clip === undefined || short(s.clip, 256)),
         ),
     ) &&
     new Set(rules.map((r) => r.id)).size === rules.length
   );
-}
-export function taskTrigger(
-  job: Job | undefined,
-  events: import("./core.ts").Signal[],
-) {
-  return job &&
-    events.some(
-      (e) =>
-        e.source === job.source &&
-        e.session === job.session &&
-        e.state === job.state &&
-        e.time === job.time,
-    )
-    ? job.state
-    : undefined;
 }
 export function delay(style: number, random = Math.random) {
   return ([90, 25, 12][style] + random() * [60, 30, 13][style]) * 1000;
@@ -102,20 +72,12 @@ export class Director {
   lastPlay = -1;
   choose(
     rules: Rule[],
-    trigger: Trigger,
-    source: string,
+    trigger: Exclude<Trigger, "manual">,
     now: number,
     random = Math.random,
   ) {
-    const candidates = rules
-      .filter(
-        (r) =>
-          r.enabled &&
-          r.trigger === trigger &&
-          (!r.source || r.source === source),
-      )
-      .sort((a, b) => Number(!!b.source) - Number(!!a.source));
-    for (const r of candidates) {
+    for (const r of rules) {
+      if (!r.enabled || r.trigger !== trigger) continue;
       if ((this.cooldowns.get(r.id) ?? 0) > now || random() * 100 >= r.chance)
         continue;
       this.cooldowns.set(r.id, now + r.cooldown * 1000);

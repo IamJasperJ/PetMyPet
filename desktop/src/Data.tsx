@@ -1,6 +1,5 @@
 import { english, t } from "./lang";
 import { useEffect, useState } from "react";
-import { checkUpdates } from "./updates";
 import { invoke } from "@tauri-apps/api/core";
 import { drafts, measure } from "./storage";
 import { backup, restoreBackup } from "./backup";
@@ -14,9 +13,6 @@ type Props = {
 };
 const mb = (bytes: number) => (bytes / 1048576).toFixed(2) + " MiB";
 export function DataPanel({ cfg, draft, edit, update, run }: Props) {
-  const [updateText, text] = useState(
-    localStorage.getItem("versionStatus") || "",
-  );
   const [startup, setStartup] = useState<boolean>();
   const [usage, show] = useState<Awaited<ReturnType<typeof measure>>>();
   const [confirm, ask] = useState(false);
@@ -49,25 +45,6 @@ export function DataPanel({ cfg, draft, edit, update, run }: Props) {
             <option value="zh">简体中文</option>
             <option value="en">English</option>
           </select>
-        </div>
-        <div className="line">
-          <button onClick={() => checkUpdates().then(text)}>
-            {t("检查更新")}
-          </button>
-          <label>
-            <input
-              type="checkbox"
-              defaultChecked={localStorage.getItem("autoCheck") === "yes"}
-              onChange={(e) =>
-                localStorage.setItem(
-                  "autoCheck",
-                  e.target.checked ? "yes" : "no",
-                )
-              }
-            />
-            {t("自动检查新版本")}
-          </label>
-          <small>{updateText}</small>
         </div>
       </section>
       <section className="card">
@@ -106,7 +83,7 @@ export function DataPanel({ cfg, draft, edit, update, run }: Props) {
         <h3>{t("数据备份")}</h3>
         <p>
           {t(
-            "包含设置、当前角色、导入的角色与动作、关联帧快照和最近草稿。外部程序、仓库路径和模型运行库单独配置。",
+            "包含设置、当前角色、导入的角色与动作、关联帧快照和最近草稿。模型运行库单独配置。",
           )}
         </p>
         <div className="line">
@@ -203,7 +180,7 @@ export function DataPanel({ cfg, draft, edit, update, run }: Props) {
         ))}
         <p>
           {t(
-            "切换动作前和编辑停止后自动保存。只在点击「保存动作」后用于任务联动。",
+            "切换动作前和编辑停止后自动保存。点击「保存动作」后才能用于互动。",
           )}
         </p>
       </section>

@@ -1,5 +1,5 @@
 import { StarGame } from "./StarGame";
-import { Director, delay, frameAt, taskTrigger, type Step } from "./behavior";
+import { Director, delay, frameAt, type Step } from "./behavior";
 import { t } from "./lang";
 import { readPosition } from "./storage";
 import { alphaHit } from "./hit";
@@ -15,19 +15,7 @@ import {
 import { listen, emitTo } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { Avatar, type Scene } from "./Avatar";
-import {
-  advance,
-  shouldHide,
-  current,
-  key,
-  match,
-  duration,
-  states,
-  titles,
-  type Signal,
-  type Job,
-  type Config,
-} from "./core";
+import { shouldHide, match, duration, type Config } from "./core";
 import {
   smoke,
   snapshot,
@@ -39,7 +27,6 @@ import {
 import { bytes, objectURL, fallback } from "./assets";
 const win = getCurrentWindow();
 let cfg = load(),
-  jobs: Job[] = [],
   until = 0,
   idle = Date.now(),
   active = "",
@@ -49,26 +36,6 @@ let sound: HTMLAudioElement | undefined;
 async function audio(scene: Scene) {
   sound?.pause();
   if (sound?.src.startsWith("blob:")) URL.revokeObjectURL(sound.src);
-  if (
-    !scene.clip?.sound &&
-    cfg.alerts &&
-    !cfg.muted &&
-    ["waiting", "failed"].includes(scene.mood)
-  ) {
-    const ctx = new AudioContext();
-    const tone = ctx.createOscillator(),
-      volume = ctx.createGain();
-    tone.frequency.value = scene.mood === "waiting" ? 720 : 400;
-    volume.gain.value = 0.06;
-    volume.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.3);
-    tone.connect(volume).connect(ctx.destination);
-    tone.start();
-    tone.stop(ctx.currentTime + 0.32);
-    tone.onended = () => void ctx.close();
-    setTimeout(() => {
-      if (ctx.state !== "closed") void ctx.close();
-    }, 1500);
-  }
   const id = scene.clip?.sound;
   if (id && !cfg.muted) {
     const url = objectURL(
@@ -280,12 +247,7 @@ export function Pet() {
     active = "";
     until = 0;
   }
-  function routine(
-    steps: Step[],
-    mood: Scene["mood"] = "idle",
-    fallbackText = "",
-    localize = false,
-  ) {
+  function routine(steps: Step[], localize = false) {
     if (!steps.length) return;
     cancel();
     const start = Date.now();
@@ -297,10 +259,10 @@ export function Pet() {
       const { step: s, remaining } = frame;
       const clip = cfg.clips.find((c) => c.id === s.clip);
       present({
-        mood,
+        mood: "idle",
         start: now,
         row: s.row,
-        caption: (localize ? t(s.text) : s.text) || clip?.text || fallbackText,
+        caption: (localize ? t(s.text) : s.text) || clip?.text,
         effect: s.effect,
         clip,
       });
@@ -311,13 +273,13 @@ export function Pet() {
   function interact(trigger: "hold" | "win" | "play" | "pat") {
     const now = Date.now();
     if (trigger !== "play") idle = now;
-    const rule = director.current.choose(cfg.rules, trigger, "", now);
+    const rule = director.current.choose(cfg.rules, trigger, now);
     if (rule) return routine(rule);
     if (trigger === "pat") {
-      const clip = match(cfg.clips, "done", "双击");
+      const clip = match(cfg.clips, "done");
       if (clip) return preview({ clip, effect: "爱心泡泡" });
     }
-    routine(director.current.spontaneous(trigger, now), "idle", "", true);
+    routine(director.current.spontaneous(trigger, now), true);
   }
   function game(on: boolean) {
     popup(false);
@@ -377,82 +339,27 @@ export function Pet() {
     interact("pat");
   }
   useEffect(() => {
-    let pendingTask: Job | undefined;
     let busy = false,
       night = Number(localStorage.getItem("night") || 0),
       nextIdle = Date.now() + delay(cfg.tempo);
-    const poll = async () => {
+    const tick = async () => {
       if (busy) return;
       busy = true;
       try {
         if (!drag) await desktop().catch(console.warn);
-        const batch = await invoke<{
-          events: Signal[];
-          usage: Record<string, number>;
-          repo?: string;
-        }>("poll", { listen: cfg.listen });
         const now = Date.now();
-        jobs = advance(jobs, batch.events, now / 1000, batch.usage).filter(
-          (j) => cfg.listen || j.source !== "Codex",
-        );
-        const event = current(jobs, now / 1000);
-        if (event) idle = now;
-        const mood = event?.state ?? (now - idle > 300000 ? "rest" : "idle");
-        const caption = event
-          ? event.source +
-            " · " +
-            (event.detail || t(titles[states.indexOf(mood)]))
-          : "";
-        await emitTo("settings", "status", {
-          jobs,
-          mood,
-          caption,
-          repo: batch.repo,
-        });
-        const urgent = mood === "waiting" || mood === "failed";
-        const fresh = taskTrigger(event, batch.events);
-        if (fresh) pendingTask = event;
-        if (
-          pendingTask !== undefined &&
-          (!event ||
-            key(event) !== key(pendingTask) ||
-            pendingTask.time !== event.time ||
-            pendingTask.state !== event.state)
-        )
-          pendingTask = undefined;
-        if (urgent && fresh) {
-          game(false);
-          cancel();
-        }
-        if (playing.current || drag || Date.now() < until) return;
-        until = 0;
-        const session = (event ? key(event) : "") + mood;
-        if (pendingTask) {
-          const { state, source } = pendingTask;
-          pendingTask = undefined;
-          if (!cfg.paused && state !== "rest" && state !== "idle") {
-            const steps = director.current.choose(
-              cfg.rules,
-              state,
-              source,
-              now,
-            );
-            if (steps) {
-              routine(steps, state, caption);
-              return;
-            }
-          }
-        }
-        if (session !== active) {
+        if (playing.current || drag || now < until) return;
+        const mood = now - idle > 300000 ? "rest" : "idle";
+        if (mood !== active) {
           const c =
-            match(cfg.clips, mood, event?.source || "") ??
+            match(cfg.clips, mood) ??
             (await fallback(cfg, mood).catch((e) => {
               void emitTo("settings", "notice", String(e));
               return undefined;
             }));
           if (until > Date.now() || drag || playing.current) return;
-          active = session;
-          present({ mood, start: now, caption: c?.text || caption, clip: c });
+          active = mood;
+          present({ mood, start: now, caption: c?.text, clip: c });
           if (mood === "rest" && cfg.habits.includes(1)) void dock();
         }
         if (
@@ -466,8 +373,7 @@ export function Pet() {
           if (
             cfg.habits.includes(7) &&
             (hour >= 23 || hour < 5) &&
-            now - night > 3600000 &&
-            !["waiting", "failed"].includes(mood)
+            now - night > 3600000
           ) {
             night = now;
             localStorage.setItem("night", String(now));
@@ -586,8 +492,8 @@ export function Pet() {
     } else void restore();
     void nativeDisplay();
     void syncMenu();
-    void poll();
-    const timer = setInterval(poll, 1000);
+    void tick();
+    const timer = setInterval(tick, 1000);
     let pending = false;
     let ignored = false;
     const gaze = setInterval(
@@ -652,11 +558,9 @@ export function Pet() {
       }}
       onMouseLeave={() => lean(0)}
     >
-      {(config.bubble ||
-        (config.alerts && ["waiting", "failed"].includes(scene.mood))) &&
-        scene.caption && (
-          <div className={"bubble " + scene.mood}>{scene.caption}</div>
-        )}
+      {config.bubble && scene.caption && (
+        <div className={"bubble " + scene.mood}>{scene.caption}</div>
+      )}
       <div
         className="hit"
         style={{ transform: "rotate(" + tilt + "deg)" }}
@@ -703,7 +607,7 @@ export function Pet() {
             } else
               click.current = window.setTimeout(() => {
                 click.current = undefined;
-                void control("jobs");
+                preview({ row: 3, effect: t("你好呀") });
               }, 300);
           };
           function cleanup() {
@@ -795,14 +699,6 @@ export function Pet() {
               {clip.name}
             </button>
           ))}
-          <button
-            onClick={() => {
-              popup(false);
-              control("jobs");
-            }}
-          >
-            {t("任务看板")}
-          </button>
           <button
             onClick={() => {
               popup(false);

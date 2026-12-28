@@ -350,11 +350,6 @@ header {
   overflow: hidden;
   box-shadow: 0 2px 12px #232f2a20;
 }
-.bubble.waiting,
-.bubble.failed {
-  color: #903417;
-  background: #ffead6;
-}
 .hit {
   cursor: grab;
   transition: transform 0.15s;

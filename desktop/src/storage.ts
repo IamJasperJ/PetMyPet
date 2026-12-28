@@ -1,16 +1,33 @@
 import { validRules } from "./behavior.ts";
 import { initial, validate, type Clip, type Config } from "./core.ts";
 import { get, keys, delMany } from "idb-keyval";
-export const schemaVersion = 1;
+export const schemaVersion = 2;
 const object = (x: unknown) =>
   !!x && typeof x === "object" && !Array.isArray(x);
 export function parseConfig(data: string): Config {
   const parsed = JSON.parse(data);
   if (
     !object(parsed) ||
-    (parsed.schemaVersion != null && parsed.schemaVersion !== schemaVersion)
+    (parsed.schemaVersion != null &&
+      ![1, schemaVersion].includes(parsed.schemaVersion))
   )
     throw Error("配置版本或格式异常");
+  if (parsed.schemaVersion !== schemaVersion) {
+    delete parsed.listen;
+    delete parsed.alerts;
+    if (Array.isArray(parsed.rules))
+      for (const r of parsed.rules) {
+        if (
+          ["thinking", "working", "waiting", "done", "failed"].includes(
+            r.trigger,
+          )
+        ) {
+          r.trigger = "manual";
+          r.enabled = false;
+        }
+        delete r.source;
+      }
+  }
   const c: Config = { ...initial, ...parsed };
   for (const [k, v] of Object.entries(initial)) {
     const field = c[k as keyof Config];

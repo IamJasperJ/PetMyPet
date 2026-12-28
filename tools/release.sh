@@ -7,7 +7,6 @@ v=$(node -p "require('./package.json').version")
 out="$PWD/../build/v$v"
 mkdir -p "$out"
 npm test
-node ../Tests/editor.js
 cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri build -- --bundles app
 app="$out/PetMyPet Desktop.app"
@@ -15,7 +14,6 @@ ditto "src-tauri/target/release/bundle/macos/PetMyPet Desktop.app" "$app"
 codesign --force --sign - "$app"
 codesign --verify --strict --deep "$app"
 binary="$app/Contents/MacOS/petmypet"
-"$binary" --check
 ditto -c -k --keepParent "$app" "$out/PetMyPet-macOS-arm64.zip"
 ./windows-cross.sh
 target=src-tauri/target/x86_64-pc-windows-gnullvm/release

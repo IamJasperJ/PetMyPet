@@ -7,14 +7,8 @@ pub fn options() -> serde_json::Value {
     if !enabled() {
         return serde_json::Value::Null;
     }
-    let pages = [
-        "library", "library", "connect", "studio", "habits", "jobs", "packs", "display", "data",
-    ];
-    let index = std::env::var("PET_PAGE")
-        .ok()
-        .and_then(|x| x.parse::<usize>().ok())
-        .unwrap_or(0);
-    serde_json::json!({"page":pages.get(index).unwrap_or(&"library"),"template":std::env::args().any(|s|s=="--smoke-template"),"motion":std::env::args().any(|s|s=="--motion-test"),"skin":std::env::var("PET_TEST_SKIN").ok()})
+    let page = std::env::var("PET_PAGE").unwrap_or_else(|_| "library".into());
+    serde_json::json!({"page":page,"template":std::env::args().any(|s|s=="--smoke-template"),"motion":std::env::args().any(|s|s=="--motion-test"),"skin":std::env::var("PET_TEST_SKIN").ok()})
 }
 #[tauri::command]
 pub fn snapshot(

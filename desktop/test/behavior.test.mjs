@@ -1,41 +1,47 @@
 import "fake-indexeddb/auto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  Director,
-  step,
-  delay,
-  frameAt,
-  taskTrigger,
-  validRules,
-} from "../src/behavior.ts";
+import { Director, step, delay, frameAt, validRules } from "../src/behavior.ts";
 import { parseConfig } from "../src/storage.ts";
-import { advance, current } from "../src/core.ts";
 import { backup, restoreBackup } from "../src/backup.ts";
 const rule = {
   id: "one",
   enabled: true,
-  trigger: "done",
+  trigger: "pat",
   chance: 50,
   cooldown: 10,
-  source: "",
   steps: [step()],
 };
-test("exact source before wildcard, cooldown expiry, probability and disabled rules", () => {
-  const d = new Director(),
-    specific = { ...rule, id: "two", source: "Agent", steps: [step(8)] };
-  const choose = (time, n, source = "Agent") =>
-    d.choose([rule, specific], "done", source, time, () => n);
-  assert.equal(choose(0, 0), specific.steps);
-  assert.equal(choose(1, 0), rule.steps);
-  assert.equal(choose(2, 0), undefined);
+test("local rule order, probability and cooldown", () => {
+  const d = new Director();
+  const choose = (time, n) => d.choose([rule], "pat", time, () => n);
+  assert.equal(choose(0, 0), rule.steps);
+  assert.equal(choose(9999, 0), undefined);
   assert.equal(choose(10000, 0.5), undefined);
-  assert.equal(choose(10000, 0), specific.steps);
-  assert.equal(choose(10001, 0.2, "Other"), rule.steps);
+  assert.equal(choose(10000, 0), rule.steps);
   assert.equal(
-    d.choose([{ ...rule, enabled: false }], "done", "", 50000, () => 0),
+    d.choose([{ ...rule, enabled: false }], "pat", 20000, () => 0),
     undefined,
   );
+});
+test("old external rules retain their steps for manual playback", () => {
+  const cfg = parseConfig(
+    JSON.stringify({
+      schemaVersion: 1,
+      listen: true,
+      alerts: true,
+      rules: [
+        { ...rule, source: "demo", trigger: "done" },
+        { ...rule, id: "two", source: "" },
+      ],
+    }),
+  );
+  assert.deepEqual(cfg.rules, [
+    { ...rule, trigger: "manual", enabled: false },
+    { ...rule, id: "two" },
+  ]);
+  assert.equal("listen" in cfg, false);
+  assert.equal("alerts" in cfg, false);
 });
 test("sequence boundaries and delayed timer recovery", () => {
   const steps = [step(4, "", 600), step(0, "", 500), step(3)];
@@ -43,18 +49,6 @@ test("sequence boundaries and delayed timer recovery", () => {
   assert.equal(frameAt(steps, 600).step.row, 0);
   assert.equal(frameAt(steps, 2400).step.row, 3);
   assert.equal(frameAt(steps, 2500), undefined);
-});
-test("new foreground signal only, ignore old sessions and rejected future events", () => {
-  const s = { source: "Tavern", state: "done", session: "a", time: 10 };
-  const job = current(advance([], [s], 10), 10);
-  assert.equal(taskTrigger(job, [s]), "done");
-  for (const e of [
-    { ...s, session: "b" },
-    { ...s, time: 100 },
-    { ...s, state: "failed" },
-  ])
-    assert.equal(taskTrigger(job, [e]), undefined);
-  assert.equal(taskTrigger(job, []), undefined);
 });
 test("repeat pets reset after a pause and idle choices avoid immediate repeats", () => {
   const d = new Director();

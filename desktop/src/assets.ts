@@ -6,9 +6,10 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   validate,
   frame,
-  states,
+  animationKeys,
   sequenceClip,
   type Mood,
+  type AnimationKey,
   type Clip,
   type Config,
 } from "./core.ts";
@@ -26,7 +27,7 @@ export async function store(data: Uint8Array, suffix = "png") {
 export async function bytes(id: string): Promise<Uint8Array> {
   if (id.startsWith("model/") && (await get(id + "-builtin")))
     return new Uint8Array();
-  if (id.startsWith("codex/") || id.startsWith("local/"))
+  if (id.startsWith("local/"))
     return new Uint8Array(await invoke<ArrayBuffer>("skin", { id }));
   const data = await get<Uint8Array>(id);
   if (!data) throw Error("缺少素材 " + id);
@@ -109,7 +110,7 @@ export async function split(files: File[], cols: number, rows: number) {
   if (!poses.length) throw Error("没有图片");
   return poses;
 }
-export async function sequence(cfg: Config, mood: Mood) {
+export async function sequence(cfg: Config, mood: AnimationKey) {
   const key = cfg.folders[mood];
   if (!key) return cfg.sequences[mood] ?? [];
   const data = new Uint8Array(
@@ -261,7 +262,7 @@ export async function loadPack(data: Uint8Array) {
     const clips: Clip[] = [];
     for (const c of r.clips) clips.push(await load(c));
     const sequences: Config["sequences"] = {};
-    for (const state of states) {
+    for (const state of animationKeys) {
       const names = Object.keys(files)
         .filter(
           (p) =>
@@ -294,13 +295,7 @@ export async function loadPack(data: Uint8Array) {
         prefs.speed <= 2
       )
         recipe.speed = prefs.speed;
-      for (const k of [
-        "bubble",
-        "muted",
-        "alerts",
-        "focus",
-        "meetings",
-      ] as const)
+      for (const k of ["bubble", "muted", "focus", "meetings"] as const)
         if (typeof prefs[k] === "boolean") recipe[k] = prefs[k];
     }
   }
@@ -331,14 +326,14 @@ export async function pack(cfg: Config, name: string, action?: Clip) {
     (out[p] = strToU8(JSON.stringify(v)));
   if (action) write("action.json", clips[0]);
   else {
-    for (const state of states) {
+    for (const state of animationKeys) {
       const ids = await sequence(cfg, state);
       for (const [i, id] of ids.entries())
         out[
           "animations/" + state + "/" + String(i + 1).padStart(2, "0") + ".png"
         ] = await bytes(id);
     }
-    if (/^(local|codex|model|builtin)\//.test(cfg.selected)) {
+    if (/^(local|model|builtin)\//.test(cfg.selected)) {
       const names = await invoke<string[]>("rig_files", { id: cfg.selected });
       if (cfg.selected.startsWith("model/") && !names.includes("rig.json"))
         throw Error("模型资源丢失，已停止导出");
@@ -375,7 +370,6 @@ export async function pack(cfg: Config, name: string, action?: Clip) {
         speed: cfg.speed,
         bubble: cfg.bubble,
         muted: cfg.muted,
-        alerts: cfg.alerts,
         focus: cfg.focus,
         meetings: cfg.meetings,
       },

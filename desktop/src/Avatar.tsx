@@ -350,7 +350,7 @@ export function Avatar({
     <Miso gaze={gaze} t={time} row={p.row} sleep={sleep} />
   );
   const base =
-    width > 76 && /^(codex|local|model|builtin)\//.test(cfg.selected) ? (
+    width > 76 && /^(local|model|builtin)\//.test(cfg.selected) ? (
       <Rig
         key={cfg.selected}
         id={cfg.selected}

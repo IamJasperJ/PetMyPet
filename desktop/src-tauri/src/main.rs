@@ -1,18 +1,14 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod codec;
 use tauri::menu::{MenuItem, Submenu};
-mod editors;
-mod events;
-mod integrations;
 mod platform;
 mod resources;
 mod smoke;
-use events::{codex, files, root, Monitor};
+use resources::{files, root};
 use serde_json::{json, Value};
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::{fs, path::PathBuf};
 use tauri::{menu::MenuBuilder, tray::TrayIconBuilder, AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
-type Tracker = Mutex<Monitor>;
 fn settings(app: &AppHandle, page: &str) {
     if let Some(w) = app.get_webview_window("settings") {
         let _ = w.show();
@@ -57,98 +53,62 @@ fn control(app: AppHandle, action: String) {
         _ => settings(&app, &action),
     }
 }
-#[tauri::command]
-async fn poll(m: tauri::State<'_, Tracker>, listen: bool) -> Result<Value, String> {
-    let mut tracker = m.lock().map_err(|_| "monitor")?;
-    Ok(tracker.poll(listen, !smoke::enabled()))
-}
-#[tauri::command]
-async fn repo(
-    app: AppHandle,
-    m: tauri::State<'_, Tracker>,
-    clear: bool,
-) -> Result<Option<PathBuf>, String> {
-    let folder = if clear {
-        None
-    } else {
-        let Some(folder) = app.dialog().file().blocking_pick_folder() else {
-            return Ok(m.lock().unwrap().repo.clone());
-        };
-        let path = folder.into_path().map_err(|e| e.to_string())?;
-        if !path.join(".git").exists() {
-            return Err("请选择包含 .git 的仓库根目录".into());
-        }
-        Some(path)
-    };
-    let mut monitor = m.lock().unwrap();
-    *monitor = Monitor::default();
-    monitor.repo = folder.clone();
-    let dir = root().join("Desktop");
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    fs::write(dir.join("repo.json"), serde_json::to_vec(&folder).unwrap())
-        .map_err(|e| e.to_string())?;
-    Ok(folder)
-}
 fn library() -> Vec<(String, String, PathBuf)> {
     let mut list = Vec::new();
-    for (prefix, base) in [
-        ("codex", codex().join("pets")),
-        ("local", root().join("Pets")),
-    ] {
-        for entry in files(&base) {
-            if entry.is_symlink()
-                || entry
-                    .file_name()
-                    .is_some_and(|x| x.to_string_lossy().starts_with("."))
-            {
+    let base = root().join("Pets");
+    for entry in files(&base) {
+        if entry.is_symlink()
+            || entry
+                .file_name()
+                .is_some_and(|x| x.to_string_lossy().starts_with("."))
+        {
+            continue;
+        }
+        let mut name = entry
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        let id = format!("local/{}", entry.file_name().unwrap().to_string_lossy());
+        let file = if entry.is_dir() {
+            let Some(info) = fs::read(entry.join("pet.json"))
+                .ok()
+                .and_then(|d| serde_json::from_slice::<Value>(&d).ok())
+            else {
+                continue;
+            };
+            if info["builtin"] == "miso" {
+                list.push((
+                    format!("builtin/{id}"),
+                    info["displayName"].as_str().unwrap_or("米酥").to_owned(),
+                    entry.join("pet.json"),
+                ));
                 continue;
             }
-            let mut name = entry
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string();
-            let id = format!("{prefix}/{}", entry.file_name().unwrap().to_string_lossy());
-            let file = if entry.is_dir() {
-                let Some(info) = fs::read(entry.join("pet.json"))
-                    .ok()
-                    .and_then(|d| serde_json::from_slice::<Value>(&d).ok())
-                else {
-                    continue;
-                };
-                if info["builtin"] == "miso" {
-                    list.push((
-                        format!("builtin/{id}"),
-                        info["displayName"].as_str().unwrap_or("米酥").to_owned(),
-                        entry.join("pet.json"),
-                    ));
-                    continue;
-                }
-                let Some(path) = info["spritesheetPath"].as_str() else {
-                    continue;
-                };
-                if path.contains(['/', '\\', ':']) {
-                    continue;
-                }
-                if let Some(label) = info["displayName"].as_str() {
-                    name = label.to_string()
-                }
-                entry.join(path)
-            } else {
-                entry
+            let Some(path) = info["spritesheetPath"].as_str() else {
+                continue;
             };
-            if file.is_file()
-                && !file.is_symlink()
-                && matches!(
-                    file.extension()
-                        .and_then(|v| v.to_str())
-                        .map(str::to_ascii_lowercase)
-                        .as_deref(),
-                    Some("png" | "webp" | "jpg" | "jpeg" | "apng" | "gif")
-                )
-            {
-                list.push((id, name, file))
+            if path.contains(['/', '\\', ':']) {
+                continue;
             }
+            if let Some(label) = info["displayName"].as_str() {
+                name = label.to_string()
+            }
+            entry.join(path)
+        } else {
+            entry
+        };
+        if file.is_file()
+            && !file.is_symlink()
+            && matches!(
+                file.extension()
+                    .and_then(|v| v.to_str())
+                    .map(str::to_ascii_lowercase)
+                    .as_deref(),
+                Some("png" | "webp" | "jpg" | "jpeg" | "apng" | "gif")
+            )
+        {
+            list.push((id, name, file))
         }
     }
     list.sort();
@@ -156,7 +116,7 @@ fn library() -> Vec<(String, String, PathBuf)> {
 }
 #[tauri::command]
 fn skins() -> Value {
-    json!({"pets":library().into_iter().map(|(id,name,_)|json!({"id":id,"name":name})).collect::<Vec<_>>(),"root":root(),"codex":codex(),"exe":std::env::current_exe().ok()})
+    json!({"pets":library().into_iter().map(|(id,name,_)|json!({"id":id,"name":name})).collect::<Vec<_>>()})
 }
 #[tauri::command]
 async fn skin(id: String) -> Result<tauri::ipc::Response, String> {
@@ -244,35 +204,6 @@ fn startup(app: AppHandle, enabled: Option<bool>) -> Result<bool, String> {
 }
 fn main() {
     let args: Vec<_> = std::env::args().collect();
-    if args.get(1).map(String::as_str) == Some("--repair-claude") {
-        if let Err(e) = integrations::integrate("Claude Code".into(), true) {
-            eprintln!("{e}");
-            std::process::exit(1)
-        }
-        println!("{}", integrations::claude_status());
-        return;
-    }
-    if args.get(1).map(String::as_str) == Some("--editor") {
-        if args.len() != 4 {
-            std::process::exit(64)
-        }
-        match editors::execute(&args[2], &args[3]) {
-            Ok(s) => println!("{s}"),
-            Err(e) => {
-                eprintln!("{e}");
-                std::process::exit(1)
-            }
-        }
-        return;
-    }
-    if let Some(code) = events::cli(&args) {
-        std::process::exit(code)
-    }
-    let mut monitor = Monitor::default();
-    monitor.repo = fs::read(root().join("Desktop/repo.json"))
-        .ok()
-        .and_then(|v| serde_json::from_slice(&v).ok())
-        .flatten();
     let mut builder = tauri::Builder::default();
     if !smoke::enabled() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -281,7 +212,6 @@ fn main() {
     }
     builder
         .plugin(tauri_plugin_autostart::Builder::new().build())
-        .manage(Mutex::new(monitor))
         .manage(resources::Mounts::default())
         .manage(std::sync::atomic::AtomicUsize::new(0))
         .register_uri_scheme_protocol("petrig", |ctx, req| {
@@ -296,17 +226,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             startup,
             control,
-            poll,
-            repo,
             skins,
             skin,
             save_zip,
             codec::decode,
-            integrations::integrate,
-            integrations::claude_status,
-            editors::editor_action,
-            editors::editors_status,
-            platform::jump,
             resources::mount_rig,
             resources::rig_state,
             resources::unmount_rig,
@@ -344,7 +267,7 @@ fn main() {
                 .item(&playlist)
                 .text("library", "形象与设置")
                 .text("studio", "制作动作")
-                .text("jobs", "任务看板")
+                .text("habits", "互动与习惯")
                 .separator()
                 .text("pat", "摸摸它")
                 .text("toggle", "显示 / 隐藏")

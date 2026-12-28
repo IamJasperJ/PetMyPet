@@ -1,5 +1,5 @@
 import { strToU8, strFromU8, zipSync } from "fflate";
-import { validate, type Config, type Clip, states } from "./core.ts";
+import { validate, type Config, type Clip, animationKeys } from "./core.ts";
 import { parseConfig, refs, drafts } from "./storage.ts";
 import { bytes, hash, loadPack, pack, sequence, unpack } from "./assets.ts";
 import { offload } from "./zip.ts";
@@ -8,7 +8,7 @@ import { setMany } from "idb-keyval";
 const asset = /^[a-f0-9]{64}\.[a-z0-9]+$/i;
 export async function backup(config: Config, history = drafts()) {
   const cfg = structuredClone(config);
-  for (const state of states)
+  for (const state of animationKeys)
     if (cfg.folders[state]) cfg.sequences[state] = await sequence(cfg, state);
   cfg.folders = {};
   const files: Record<string, Uint8Array> = {};
@@ -17,7 +17,7 @@ export async function backup(config: Config, history = drafts()) {
     if (asset.test(id)) files["data/" + id] = await bytes(id);
     else if (
       (id.startsWith("model/") && !id.endsWith("-builtin")) ||
-      (id === cfg.selected && /^(local|codex|builtin)\//.test(id))
+      (id === cfg.selected && /^(local|builtin)\//.test(id))
     ) {
       const name = "models/" + Object.keys(models).length + ".zip";
       models[id] = name;

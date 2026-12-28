@@ -1,4 +1,3 @@
-use crate::events::{files, root};
 #[cfg(test)]
 use serde_json::json;
 use serde_json::Value;
@@ -11,6 +10,19 @@ use std::{
 use tauri::{http::Response, AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
+
+pub fn root() -> PathBuf {
+    std::env::var_os("PETMYPET_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| dirs::data_local_dir().unwrap().join("PetMyPet"))
+}
+pub fn files(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+}
 
 const LIVE: &[&str] = &["live2dcubismcore.min.js", "pixi.min.js", "cubism4.min.js"];
 const SPINE: &[&str] = &["spine-player.js"];

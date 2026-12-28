@@ -661,26 +661,6 @@ export function Studio({
         </button>
       </div>
       <div className="line">
-        {["Codex", "Claude Code", "VS Code", "Cursor", "Git", "双击"].map(
-          (s) => (
-            <button
-              key={s}
-              className={draft.sources.includes(s) ? "active" : ""}
-              onClick={() =>
-                change({
-                  sources: draft.sources.includes(s)
-                    ? draft.sources.filter((x) => x !== s)
-                    : [...draft.sources, s],
-                })
-              }
-            >
-              {s}
-            </button>
-          ),
-        )}
-        <small>{t("留空匹配全部")}</small>
-      </div>
-      <div className="line">
         <input
           className="grow"
           placeholder={t("气泡文字")}

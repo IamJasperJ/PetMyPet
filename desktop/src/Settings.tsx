@@ -1,11 +1,9 @@
 import { Habits } from "./Habits";
-import { checkUpdates } from "./updates";
 import { t } from "./lang";
 import { backup, restoreBackup } from "./backup";
 import { DataPanel } from "./Data";
 import { cancelZip } from "./zip";
 import { drafts, remember, recover } from "./storage";
-import { Connections } from "./Connections";
 import { Display } from "./Display";
 import { useEffect, useState, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -16,8 +14,6 @@ import {
   Monitor,
   Clapperboard,
   Smile,
-  Activity,
-  Plug,
   PackageOpen,
   Play,
   Plus,
@@ -32,9 +28,6 @@ import {
   rows,
   states,
   titles,
-  key,
-  ended,
-  elapsed,
   type Config,
   type Clip,
 } from "./core";
@@ -47,7 +40,6 @@ import {
   save,
   effects,
   type Library,
-  type Status,
 } from "./bridge";
 import { store, loadPack, pack, fallback } from "./assets";
 const tabs = [
@@ -55,8 +47,6 @@ const tabs = [
   ["studio", "动作工坊", Clapperboard],
   ["habits", "习惯", Smile],
   ["display", "显示", Monitor],
-  ["jobs", "任务看板", Activity],
-  ["connect", "联动", Plug],
   ["packs", "资源包", PackageOpen],
   ["data", "数据与偏好", Database],
 ] as const;
@@ -69,17 +59,7 @@ export function Settings() {
     [draft, setDraft] = useState(
       () => (!smoke && drafts()[0]) || clip("开心一下"),
     );
-  const [lib, library] = useState<Library>({
-    pets: [],
-    root: "",
-    codex: "",
-    exe: "",
-  });
-  const [status, report] = useState<Status>({
-    jobs: [],
-    mood: "idle",
-    caption: "",
-  });
+  const [lib, library] = useState<Library>();
   const [msg, note] = useState(""),
     [busy, lock] = useState(false),
     [recipe, apply] = useState<Partial<Config>>();
@@ -162,12 +142,6 @@ export function Settings() {
       }
       setTimeout(snapshot, 3000);
     }
-    if (
-      !smoke &&
-      localStorage.getItem("autoCheck") === "yes" &&
-      Date.now() - Number(localStorage.getItem("checked") || 0) > 86400000
-    )
-      void checkUpdates().then(note);
     refresh().catch((e) => note(String(e)));
     const subs = [
       listen<string>("notice", (e) => note(e.payload)),
@@ -175,7 +149,6 @@ export function Settings() {
         flush();
         go(smoke?.page ?? e.payload);
       }),
-      listen<Status>("status", (e) => report(e.payload)),
     ];
     return () => subs.forEach((p) => p.then((f) => f()));
   }, []);
@@ -207,7 +180,11 @@ export function Settings() {
       lock(false);
     }
   }
-  const pets = [{ id: "miso", name: "米酥 · 橘猫" }, ...lib.pets, ...cfg.pets];
+  const pets = [
+    { id: "miso", name: "米酥 · 橘猫" },
+    ...(lib?.pets ?? []),
+    ...cfg.pets,
+  ];
   const selected = pets.find((p) => p.id === cfg.selected);
   function add(p: { id: string; name: string }) {
     update({
@@ -226,7 +203,7 @@ export function Settings() {
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
       if (busy) return;
-      if (e.altKey && /^Digit[1-8]$/.test(e.code)) {
+      if (e.altKey && /^Digit[1-6]$/.test(e.code)) {
         e.preventDefault();
         flush();
         go(tabs[Number(e.code.slice(-1)) - 1][0]);
@@ -247,15 +224,15 @@ export function Settings() {
             key={epoch}
             cfg={cfg}
             width={135}
-            scene={{ mood: status.mood, start }}
+            scene={{ mood: "idle", start }}
           />
         </div>
         <strong>
           {selected?.id === "miso"
             ? t("米酥 · 橘猫")
-            : selected?.name || t("正在载入")}
+            : selected?.name || t("米酥 · 橘猫")}
         </strong>
-        <small className="status">{status.caption || t("陪你写代码")}</small>
+        <small className="status">{t("单击打招呼，双击摸摸")}</small>
         <nav>
           {tabs.map(([id, name, Icon]) => (
             <button
@@ -271,7 +248,7 @@ export function Settings() {
             </button>
           ))}
         </nav>
-        <small className="version">DESKTOP　/　0.7.0</small>
+        <small className="version">DESKTOP　/　0.8.0</small>
       </aside>
       <article tabIndex={0} inert={busy} key={page}>
         <header>
@@ -327,6 +304,13 @@ export function Settings() {
                 />
               </label>
             </div>
+            {lib && !selected && (
+              <p role="alert">
+                {t(
+                  "原形象不在本地形象库，当前显示米酥。请重新导入或选择形象。",
+                )}
+              </p>
+            )}
             <section className="grid">
               {pets.map((p) => (
                 <button
@@ -391,60 +375,67 @@ export function Settings() {
               ))}
             </div>
             <h3>{t("状态与基础动作")}</h3>
-            {states.map((m, i) => (
-              <div className="line entry" key={m}>
-                <span className="grow">{t(titles[i])}</span>
-                <select
-                  value={cfg.mapping[m] ?? defaults[i]}
-                  onChange={(e) =>
-                    update({
-                      mapping: { ...cfg.mapping, [m]: +e.target.value },
-                    })
-                  }
-                >
-                  {rows.map((r, j) => (
-                    <option value={j} key={r}>
-                      {t(r)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      const folders = { ...cfg.folders },
-                        sequences = { ...cfg.sequences };
-                      if (folders[m] || sequences[m]) {
-                        delete folders[m];
-                        delete sequences[m];
-                      } else {
-                        const id = await invoke<string | null>("link_frames");
-                        if (!id) return;
-                        folders[m] = id;
+            {states.map(
+              (m, i) =>
+                m !== "done" && (
+                  <div className="line entry" key={m}>
+                    <span className="grow">{t(titles[i])}</span>
+                    <select
+                      value={cfg.mapping[m] ?? defaults[i]}
+                      onChange={(e) =>
+                        update({
+                          mapping: { ...cfg.mapping, [m]: +e.target.value },
+                        })
                       }
-                      update({ folders, sequences });
-                    })
-                  }
-                >
-                  {cfg.folders[m] || cfg.sequences[m]
-                    ? "移除帧"
-                    : "关联 PNG 目录"}
-                </button>
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      const c = await fallback(cfg, m);
-                      await play({
-                        mood: m,
-                        row: c ? undefined : (cfg.mapping[m] ?? defaults[i]),
-                        clip: c,
-                      });
-                    })
-                  }
-                >
-                  <Play />
-                </button>
-              </div>
-            ))}
+                    >
+                      {rows.map((r, j) => (
+                        <option value={j} key={r}>
+                          {t(r)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() =>
+                        run(async () => {
+                          const folders = { ...cfg.folders },
+                            sequences = { ...cfg.sequences };
+                          if (folders[m] || sequences[m]) {
+                            delete folders[m];
+                            delete sequences[m];
+                          } else {
+                            const id = await invoke<string | null>(
+                              "link_frames",
+                            );
+                            if (!id) return;
+                            folders[m] = id;
+                          }
+                          update({ folders, sequences });
+                        })
+                      }
+                    >
+                      {cfg.folders[m] || cfg.sequences[m]
+                        ? "移除帧"
+                        : "关联 PNG 目录"}
+                    </button>
+                    <button
+                      onClick={() =>
+                        run(async () => {
+                          const c = await fallback(cfg, m);
+                          await play({
+                            mood: m,
+                            row: c
+                              ? undefined
+                              : (cfg.mapping[m] ?? defaults[i]),
+                            clip: c,
+                          });
+                        })
+                      }
+                    >
+                      <Play />
+                    </button>
+                  </div>
+                ),
+            )}
           </>
         )}
         {page === "studio" && (
@@ -499,134 +490,6 @@ export function Settings() {
           </>
         )}
         {page === "display" && <Display cfg={cfg} update={update} />}
-        {page === "jobs" && (
-          <>
-            <div className="line">
-              <strong className="grow">
-                {status.jobs.filter((j) => !ended(j)).length} 个进行中
-              </strong>
-              <button
-                onClick={() =>
-                  run(async () => {
-                    await invoke("repo", { clear: false });
-                  })
-                }
-              >
-                {t("监听 Git 仓库")}
-              </button>
-              {status.repo && (
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      await invoke("repo", { clear: true });
-                    })
-                  }
-                >
-                  {t("停止")}
-                </button>
-              )}
-            </div>
-            <p>{status.repo}</p>
-            <section className="line card">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={cfg.focus}
-                  onChange={(e) => update({ focus: e.target.checked })}
-                />
-                {t("全屏隐藏")}
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={cfg.meetings}
-                  onChange={(e) => update({ meetings: e.target.checked })}
-                />
-                {t("会议应用前台隐藏")}
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={cfg.alerts}
-                  onChange={(e) => update({ alerts: e.target.checked })}
-                />
-                {t("强制显示重要气泡")}
-              </label>
-            </section>
-            {status.jobs.length === 0 && (
-              <section className="card">
-                {t("等待本地任务。可在「联动」查看当前监听位置。")}
-              </section>
-            )}
-            {status.jobs.map((j) => (
-              <section className="line card" key={key(j)}>
-                <div className="grow">
-                  <strong>
-                    {j.source} ·{" "}
-                    {j.label || j.session.replace(".jsonl", "").slice(-8)}
-                  </strong>
-                  <p>{j.detail || titles[states.indexOf(j.state)]}</p>
-                </div>
-                <div>
-                  {j.tokens != null && (
-                    <small>{j.tokens.toLocaleString()} tokens　</small>
-                  )}
-                  {elapsed(j, Date.now() / 1000)}
-                </div>
-                {(j.pid ||
-                  [
-                    "Claude Code",
-                    "Codex",
-                    "Git",
-                    "Visual Studio Code",
-                    "VS Code",
-                    "Cursor",
-                  ].includes(j.source)) && (
-                  <button
-                    onClick={() =>
-                      run(() =>
-                        invoke("jump", {
-                          source: j.source,
-                          session: j.session,
-                          pid: j.pid ?? null,
-                        }),
-                      )
-                    }
-                  >
-                    {t("返回")}
-                  </button>
-                )}
-              </section>
-            ))}
-          </>
-        )}
-        {page === "connect" && (
-          <>
-            <section className="card">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={cfg.listen}
-                  onChange={(e) => update({ listen: e.target.checked })}
-                />
-                {t("自动跟随 Codex 本地会话")}
-              </label>
-              <p>{lib.codex}</p>
-              <small>
-                {t("仅在本机解析最近更新的会话。关闭后仍可使用形象。")}
-              </small>
-            </section>
-            <Connections />
-            <p>
-              VS Code、Cursor 通过本机 CLI 注册内置 VSIX。Claude Code
-              将备份并修改现有 settings.json，请新开会话。移动应用前先断开。
-            </p>
-            <h3>{t("本机事件目录")}</h3>
-            <p>{lib.root}/Events</p>
-            <h3>{t("命令行入口")}</h3>
-            <p>{lib.exe}</p>
-          </>
-        )}
         {page === "data" && (
           <DataPanel
             cfg={cfg}
@@ -665,7 +528,7 @@ export function Settings() {
                 <h3>{t("应用刚导入的配套设置？")}</h3>
                 <p>
                   {t(
-                    "会替换动作库、帧关联、映射和习惯，并应用包内的显示及提醒偏好。建议先导出备份。",
+                    "会替换动作库、帧关联、映射和习惯，并应用包内的显示偏好。建议先导出备份。",
                   )}
                 </p>
                 <button

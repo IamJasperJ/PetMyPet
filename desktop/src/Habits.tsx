@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { emitTo } from "@tauri-apps/api/event";
 import { Play, Plus, Trash2, Stars, ArrowUp, ArrowDown } from "lucide-react";
-import { type Config, rows, states } from "./core";
+import { type Config, rows } from "./core";
 import {
   effects,
   labels,
@@ -31,7 +31,6 @@ export function Habits({
         {
           id,
           trigger,
-          source: "",
           chance: 100,
           cooldown: 0,
           enabled: true,
@@ -99,7 +98,7 @@ export function Habits({
         <div className="recipe">
           <p>{t("把动作工坊里的作品串起来，给不同的时刻安排专属反应。")}</p>
           <div className="line">
-            {(["pat", "play", "done"] as const).map((k) => (
+            {(["pat", "play", "win"] as const).map((k) => (
               <button key={k} onClick={() => add(k)}>
                 ＋ {t(labels[k])}
               </button>
@@ -133,9 +132,7 @@ export function Habits({
               <select
                 aria-label={t("触发条件")}
                 value={rule.trigger}
-                onChange={(e) =>
-                  edit({ trigger: e.target.value as Trigger, source: "" })
-                }
+                onChange={(e) => edit({ trigger: e.target.value as Trigger })}
               >
                 {Object.entries(labels).map(([key, name]) => (
                   <option key={key} value={key}>
@@ -143,14 +140,6 @@ export function Habits({
                   </option>
                 ))}
               </select>
-              {states.some((s) => s === rule.trigger) && (
-                <input
-                  placeholder={t("来源留空匹配全部")}
-                  maxLength={64}
-                  value={rule.source}
-                  onChange={(e) => edit({ source: e.target.value })}
-                />
-              )}
               <button
                 className="tryRoutine"
                 onClick={() => emitTo("pet", "routine", rule.steps)}
@@ -292,11 +281,7 @@ export function Habits({
               <Plus />
               {t("添加步骤")}
             </button>
-            <p>
-              {t(
-                "自动保存。优先匹配指定来源，再按顺序选择第一条满足条件的规则。",
-              )}
-            </p>
+            <p>{t("自动保存。按顺序选择第一条满足条件的规则。")}</p>
           </section>
         </>
       )}

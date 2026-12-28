@@ -36,25 +36,6 @@ int pet_windows(double *out,int limit) {
   return count;
  }
 }
-int pet_host_pid(void){
- @autoreleasepool{
-  NSString *bundle=NSProcessInfo.processInfo.environment[@"__CFBundleIdentifier"];
-  if(!bundle)return 0;
-  return [NSRunningApplication runningApplicationsWithBundleIdentifier:bundle].firstObject.processIdentifier;
- }
-}
-int pet_activate(int pid,int claude){
- @autoreleasepool{
-  NSRunningApplication *app=pid>0?[NSRunningApplication runningApplicationWithProcessIdentifier:pid]:nil;
-  if(app&&[app activateWithOptions:0])return 1;
-  if(!claude)return 0;
-  for(NSString *key in @[@"com.apple.Terminal",@"com.googlecode.iterm2",@"com.mitchellh.ghostty",@"com.anthropic.claudefordesktop"]){
-   if([[NSRunningApplication runningApplicationsWithBundleIdentifier:key].firstObject activateWithOptions:0])return 1;
-  }
-  return 0;
- }
-}
-
 #import <WebKit/WebKit.h>
 void pet_snapshot(void *ptr, const char *file){
  WKWebView *view=(__bridge WKWebView *)ptr;
@@ -65,12 +46,6 @@ void pet_snapshot(void *ptr, const char *file){
   [[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:target atomically:YES];
  }];
 }
-int pet_editor_running(int cursor){
- @autoreleasepool {
-   return [NSRunningApplication runningApplicationsWithBundleIdentifier:cursor?@"com.todesktop.230313mzl4w4u92":@"com.microsoft.VSCode"].count>0;
- }
-}
-
 // Only the companion may follow other applications into native full-screen Spaces.
 int pet_configure(void *ptr, int top, int spaces) {
  @autoreleasepool {

@@ -14,8 +14,7 @@ def export(home, destination):
     clips = json.loads(settings.get('clips', b'[]'))
     prefs = dict(size=settings.get('size', 144), speed=settings.get('speed', 1),
                  bubble=not settings.get('silent'), muted=bool(settings.get('quietAudio')),
-                 focus=bool(settings.get('focus')), meetings=bool(settings.get('meetings')),
-                 alerts=settings.get('alerts', True))
+                 focus=bool(settings.get('focus')), meetings=bool(settings.get('meetings')))
     recipe = dict(clips=clips, mapping=settings.get('mapping', {}),
                   habits=settings.get('habits', [3, 4, 6]), preferences=prefs)
     selected = settings.get('pet', 'miso')

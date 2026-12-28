@@ -6,7 +6,7 @@ out=Path(sys.argv[2]).resolve()
 out.mkdir(parents=True,exist_ok=True)
 with tempfile.TemporaryDirectory() as t:
     root=Path(t)
-    env=dict(os.environ,PETMYPET_HOME=t,CODEX_HOME=str(root/'codex'))
+    env=dict(os.environ,PETMYPET_HOME=t)
     for kind in ['live2d','spine']:
         p=root/'Pets'/kind
         (p/'rig').mkdir(parents=True)
@@ -38,7 +38,7 @@ setAnimation(name){if(name!=='idle')throw Error('motion')}pause(){}play(){}}}
         if mode=='fallback':
             (r/'pixi.min.js').unlink()
         skin='miso' if mode in ['studio','data','habits'] else 'local/'+('live2d' if mode=='fallback' else mode)
-        subprocess.run(args,cwd=case,env=dict(env,PET_PAGE={'studio':'3','data':'8','habits':'4'}.get(mode,'0'),PET_TEST_SKIN=skin),check=True,timeout=35)
+        subprocess.run(args,cwd=case,env=dict(env,PET_PAGE=mode if mode in ['studio','data','habits'] else 'library',PET_TEST_SKIN=skin),check=True,timeout=35)
         for name in ['pet','settings']:
             report=json.loads((case/'build'/f'{name}.txt').read_text())
             print(mode,name,report['model'],report['images'],flush=True)

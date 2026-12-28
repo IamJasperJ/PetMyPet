@@ -1,12 +1,12 @@
 import { commit, recover } from "./storage";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
-import { initial, type Config, type Job, type Clip, type Mood } from "./core";
+import { initial, type Config, type Clip, type Mood } from "./core";
 export const control = (action: string) => invoke("control", { action });
 export const load = (): Config => ({
   ...initial,
   ...(smoke
-    ? { selected: smoke.skin || "miso", listen: false }
+    ? { selected: smoke.skin || "miso" }
     : recover(localStorage).cfg),
 });
 export function save(c: Config) {
@@ -20,18 +20,9 @@ export type Preview = {
   row?: number;
 };
 export const play = (p: Preview) => emitTo("pet", "preview", p);
-export type Status = {
-  jobs: Job[];
-  repo?: string;
-  mood: Mood;
-  caption: string;
-};
 export { effects } from "./behavior";
 export type Library = {
   pets: { id: string; name: string }[];
-  root: string;
-  exe: string;
-  codex: string;
 };
 export type Smoke = {
   page: string;

@@ -1,22 +1,16 @@
-export const states = [
-  "idle",
+// "done" is the double-click slot in existing action packs.
+export const states = ["idle", "done", "rest"] as const;
+export type Mood = (typeof states)[number];
+export const titles = ["待机", "双击", "打盹"];
+// Preserve old frame directories when exporting user packs.
+export const animationKeys = [
+  ...states,
   "thinking",
   "working",
   "waiting",
-  "done",
   "failed",
-  "rest",
 ] as const;
-export type Mood = (typeof states)[number];
-export const titles = [
-  "待机",
-  "思考中",
-  "工作中",
-  "需要你确认",
-  "完成啦",
-  "遇到错误",
-  "打盹",
-];
+export type AnimationKey = (typeof animationKeys)[number];
 export const rows = [
   "呼吸",
   "向右跑",
@@ -29,55 +23,7 @@ export const rows = [
   "观察",
 ];
 export const counts = [6, 8, 8, 4, 5, 8, 6, 6, 6];
-export const defaults = [0, 8, 6, 7, 4, 5, 0];
-export interface Signal {
-  pid?: number;
-  source: string;
-  session: string;
-  state: Mood;
-  time: number;
-  label?: string;
-  detail?: string;
-}
-export type Job = Signal & { start: number; tokens?: number };
-export const key = (s: Signal) => JSON.stringify([s.source, s.session]);
-export const ended = (j: Signal) =>
-  ["idle", "done", "failed"].includes(j.state);
-export function advance(
-  jobs: Job[],
-  batch: Signal[],
-  time: number,
-  usage: Record<string, number> = {},
-) {
-  const map = new Map(jobs.map((j) => [key(j), j]));
-  for (const s of batch) {
-    const old = map.get(key(s));
-    if (
-      !states.includes(s.state) ||
-      s.time > time + 5 ||
-      (old && s.time < old.time)
-    )
-      continue;
-    map.set(key(s), { ...s, start: old && !ended(old) ? old.start : s.time });
-  }
-  return [...map.values()]
-    .filter((j) => ended(j) || time - j.time < 1800)
-    .map((j) =>
-      j.source === "Codex" ? { ...j, tokens: usage[j.session] ?? j.tokens } : j,
-    )
-    .sort((a, b) => b.time - a.time)
-    .slice(0, 40);
-}
-export function current(jobs: Job[], time: number) {
-  const rank = (s: Signal) => [0, 1, 1, 4, 2, 3, 0][states.indexOf(s.state)];
-  return jobs
-    .filter(
-      (j) =>
-        time - j.time <
-        [0, 1800, 1800, 1800, 6, 12, 60][states.indexOf(j.state)],
-    )
-    .sort((a, b) => rank(b) - rank(a) || b.time - a.time)[0] as Job | undefined;
-}
+export const defaults = [0, 4, 0];
 export type Pose = {
   row: number;
   duration: number;
@@ -125,15 +71,8 @@ export const clip = (
 });
 export const duration = (c: Clip) =>
   c.poses.reduce((a, p) => a + p.duration, 0);
-export function match(clips: Clip[], state: Mood, source: string) {
-  return clips.find(
-    (c) =>
-      c.triggers.includes(state) &&
-      (!c.sources.length ||
-        c.sources.includes(
-          source.includes("Visual Studio Code") ? "VS Code" : source,
-        )),
-  );
+export function match(clips: Clip[], state: Mood) {
+  return clips.find((c) => c.triggers.includes(state));
 }
 export function sample(c: Clip, time: number, seed = 1) {
   const length = duration(c);
@@ -186,14 +125,12 @@ export type Config = {
   appRules: { name: string; mode: Visibility }[];
   focus: boolean;
   meetings: boolean;
-  alerts: boolean;
-  sequences: Partial<Record<Mood, string[]>>;
-  folders: Partial<Record<Mood, string>>;
+  sequences: Partial<Record<AnimationKey, string[]>>;
+  folders: Partial<Record<AnimationKey, string>>;
   selected: string;
   size: number;
   speed: number;
   bubble: boolean;
-  listen: boolean;
   muted: boolean;
   paused: boolean;
   mapping: Record<string, number>;
@@ -212,14 +149,12 @@ export const initial: Config = {
   appRules: [],
   focus: false,
   meetings: false,
-  alerts: true,
   sequences: {},
   folders: {},
   selected: "miso",
   size: 144,
   speed: 1,
   bubble: true,
-  listen: true,
   muted: false,
   paused: false,
   mapping: {},
@@ -242,7 +177,7 @@ export function validate(c: Clip) {
     !Array.isArray(c.sources) ||
     !c.sources.every((x) => typeof x === "string") ||
     !Array.isArray(c.triggers) ||
-    !c.triggers.every((x) => states.includes(x)) ||
+    !c.triggers.every((x) => animationKeys.includes(x)) ||
     !["一次", "循环", "随机"].includes(c.mode) ||
     !Array.isArray(c.poses) ||
     !range(c.poses.length, 1, 300) ||
@@ -263,22 +198,18 @@ export function validate(c: Clip) {
     )
   )
     throw Error("动作格式或参数不正确");
+  // Imported app-only clips stay available for manual playback.
+  if (c.sources.length || c.triggers.some((x) => !states.includes(x))) {
+    c.triggers = c.triggers.filter((x) =>
+      c.sources.length
+        ? x === "done" && c.sources.includes("双击")
+        : states.includes(x),
+    );
+    c.sources = [];
+  }
   return c;
 }
 
-export function elapsed(job: Job, now: number) {
-  const seconds = Math.max(
-    0,
-    Math.floor((ended(job) ? job.time : now) - job.start),
-  );
-  return [
-    Math.floor(seconds / 3600),
-    Math.floor(seconds / 60) % 60,
-    seconds % 60,
-  ]
-    .map((n) => String(n).padStart(2, "0"))
-    .join(":");
-}
 export function sequenceClip(mood: Mood, ids: string[]) {
   return clip(
     titles[states.indexOf(mood)],
